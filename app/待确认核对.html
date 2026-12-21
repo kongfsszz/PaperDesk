@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>启动待确认核对 · 本地查证</title>
+<style>
+body{margin:0;background:#f3f6f6;color:#153443;font:15px/1.8 "Segoe UI","Microsoft YaHei UI",sans-serif}
+main{max-width:580px;width:88%;margin:10vh auto}
+h1{font-size:26px;line-height:1.4}section{border:1px solid #d8e3e5;padding:22px;border-radius:12px;background:white}p{margin:0 0 16px}a{color:#076c60}button{border:0;background:#076c60;border-radius:7px;color:white;padding:9px 16px;font:inherit;cursor:pointer;margin-right:18px}small{display:block;color:#546d78;overflow-wrap:anywhere;margin-top:18px}
+</style><link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script></head><body><header id="desk-header" data-view="review"></header><main>
+<h1 id="state">正在连接本机服务…</h1>
+<section id="box" hidden><p>请双击上一级目录中的 <b>02_启动工作台.cmd</b>。若还没有安装，先运行 <b>01_安装环境.cmd</b>。</p><button onclick="location.reload()">已启动，重新连接</button><a href="论文库.html">查看论文库</a><small id="path"></small></section></main>
+<script src="./运行数据/模型入口.js"></script><script>
+const offline=()=>{document.getElementById('state').textContent='核对服务未连接';document.getElementById('box').hidden=false;
+ document.getElementById('path').textContent=decodeURIComponent(new URL('../02_启动工作台.cmd',location.href).pathname.slice(1)).replaceAll('/','\\')};
+if(window.paperdeskEntrance){
+ const host='http://127.0.0.1:18741/',check=new Image();
+ check.onload=()=>{const q=new URLSearchParams({session:window.paperdeskEntrance});const a=new URLSearchParams(location.hash.slice(1));if(a.has('paper'))q.set('paper',a.get('paper'));if(a.has('trash'))q.set('trash','1');location.replace(host+'review#'+q)};
+ check.onerror=offline;check.src=host+'ready.svg'
+}else offline()
+</script></body></html>

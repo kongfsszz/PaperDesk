@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模型设置 · 科研工作台</title>
+<link rel="icon" href="data:,"><link href="/ui.css" rel="stylesheet"><link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script><script src="/ui.js" defer></script></head>
+<body>
+<header id="desk-header" data-view="settings"></header>
+<div class="desk-secondary"><div class="desk-sub"><nav aria-label="模型设置分栏"><button id="n-tasks" aria-pressed="true">自动归档</button><button id="n-connect">模型服务</button><button id="n-run">试用模型</button></nav><div class="host"><i></i>本机服务</div></div></div>
+<main class="wrap">
+<div class="heading"><div><h1 id="heading">模型服务</h1><p id="subtitle">选择服务商、管理模型并测试连接。</p></div>
+<button class="light" id="quick">试用已保存的模型 <span>→</span></button></div>
+<div id="boot" role="status">正在读取本机设置…</div>
+<section id="connect" class="columns" hidden>
+<aside class="card"><div class="sidehead"><h3>服务商</h3><button class="add" id="add" title="添加自定义服务商">＋ 添加</button></div>
+<button class="light" id="localSettings">不使用大模型 · 设置本地规则</button>
+<div id="side" aria-label="服务商列表"></div></aside>
+<div class="card details">
+<div class="section row"><div class="name"><div class="logo big" id="logo"></div><div><h2 id="provider"></h2><p id="type"></p></div></div><span id="providerState" class="tag">未设置</span></div>
+<div id="codex" class="section" hidden>
+<div class="account row"><div class="acctrow"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2L3 6V12Q4 19 12 22Q20 19 21 12V6Z"/><path d="m8 12 3 3 5-6"/></svg><div><strong id="account">正在核对 ChatGPT 登录</strong><p id="accountNote">由本机 Codex 客户端完成验证。</p></div></div><button class="plain" id="refresh">刷新账户</button></div>
+<div class="library-connection">
+<div class="row"><div><h3>在 Codex 中查论文库</h3><p id="libraryStatus" role="status">正在检查本地检索工具…</p></div>
+<button class="light" id="checkLibrary">检查连接</button></div>
+<div class="row ask-example"><p id="libraryExample">查我的论文库，找出关于光网络的实验参数，列出原句、适用条件和文件页码。</p>
+<button class="plain" id="copyLibraryExample">复制提问</button></div>
+<p class="hint">在 Codex 新对话中提问。检索只读已归档文献，命中的片段会进入该对话。检查连接不调用模型。</p>
+</div>
+</div>
+<div id="external" class="section" hidden>
+<div class="pair"><label id="nameField">连接名称<input id="customName" maxlength="48" placeholder="例如 实验室推理服务"></label>
+<label>接口协议<select id="proto"><option value="chat">OpenAI Chat Completions 兼容</option><option value="responses">OpenAI Responses</option><option value="messages">Anthropic Messages</option></select></label></div>
+<label>API 基础地址<input id="url" type="url" spellcheck="false" autocomplete="off" placeholder="https://example.com/v1"></label>
+<p class="hint" id="urlHint"></p>
+<label>API 密钥 <span id="keyLabel"></span><input type="password" id="key" maxlength="4096" spellcheck="false" autocomplete="new-password" placeholder="仅在本机填写，不要发到对话里"></label>
+<p class="hint">已保存的密钥由 Windows 加密，不回显。更换地址或协议时请重新输入。</p>
+</div>
+<div class="section choose">
+<div id="codexFields" class="pair">
+<label>模型<select id="codexModel"></select></label><label>推理强度<select id="effort"></select></label>
+</div>
+<div id="apiFields" hidden>
+<label>模型 ID</label>
+<div class="modelPick"><input aria-label="模型 ID" id="model" maxlength="180" spellcheck="false" placeholder="输入准确的模型 ID，或从列表选择" autocomplete="off"><button id="load" class="light">获取模型列表</button></div>
+<label id="apiListField" hidden>可用模型<select id="apiList"></select></label>
+</div>
+<p id="which" class="hint"></p>
+<div class="scope"><h3 id="scopeTitle">调用方式</h3><p id="scopeNote"></p></div>
+</div>
+<div class="bottom"><div class="row"><button class="danger" id="remove" hidden>移除配置</button>
+<div class="ops"><button class="light" id="test">测试连接</button><button class="primary" id="save">保存设置</button></div></div>
+<p class="hint" id="testNote">测试会向所选模型发送一句固定短语，可能消耗用量。不会附带论文。</p>
+<div id="feedback" role="status" hidden></div>
+</div></div></section>
+<section id="tasks" class="card single" hidden>
+<div class="section">
+<div class="row"><h2>收件箱处理方式</h2><span class="tag ok" id="modeBadge"></span></div>
+<div class="modes">
+<label><input type="radio" name="archiveMode" value="rules" id="rulesMode" aria-controls="editRules"><b>不使用大模型</b>
+<span>仅用本地规则匹配关键词，保留原题和原文摘要。可在下方补充规则，不消耗模型额度。</span></label>
+<label><input type="radio" name="archiveMode" value="model" id="modelMode" aria-controls="modelRoutes"><b>使用已选模型</b>
+<span>提交题名和摘要片段，生成中文题名、方向、关键词和概述。模型可以提出新方向。</span></label>
+</div>
+<p class="hint" id="modeHint"></p>
+</div>
+<div id="modelRoutes"><div id="routing"></div><div class="route bottomNote"><p>同一模型的分类和摘要会合并请求。外部接口可能按用量收费。更改模型设置后，如需自动 AI 深读，请在研究工作台重新开启。</p><button class="light" id="loadChoices">读取本机 Codex 可选模型</button></div></div>
+<section class="section ruleArea" id="editRules" aria-labelledby="ruleHeading" hidden>
+<div class="row"><h2 id="ruleHeading">自定义关键词与补充规则</h2><button class="plain" id="toggleBatch">批量编辑</button></div>
+<p>选已有方向补充关键词，或直接输入新方向。匹配题名和摘要时，自定义关键词的权重更高。</p>
+<div id="ruleGrid">
+<datalist id="builtInTopics"></datalist><div id="ruleRows"></div>
+<div class="row ruleTools"><button class="light" id="addRule">＋ 添加规则</button><small>同一方向填一行，多个关键词用逗号分隔。</small></div>
+</div>
+<div id="ruleBatch" hidden>
+<label for="ruleText">每行一个方向，等号后填写关键词</label>
+<textarea id="ruleText" maxlength="7000" rows="4" placeholder="天文学 = 星系, 恒星, galaxy, galaxies&#10;海洋科学 = 海洋环流, ocean circulation"></textarea>
+</div>
+<div class="rulePreview">
+<label for="tryTitle">试试分类效果</label>
+<div class="modelPick"><input id="tryTitle" maxlength="2500" placeholder="输入论文题名，试用当前规则" aria-label="试分类题名"><button id="tryRules" class="light">本地试分类</button></div>
+<p class="hint">试分类不会创建文件夹。保存设置后，新论文会按研究方向、期刊或会议、年份归档。</p>
+<div role="status" id="tryResult" hidden></div></div>
+</section>
+<div class="section row notifyRow"><div><label><input type="checkbox" id="notify">桌面弹窗提醒</label><p>收到论文、完成分类或手动确认归档时提醒。点击通知打开论文库。</p></div><button class="light" id="notifyTest">测试弹窗</button></div>
+<div class="bottom"><div class="row"><button class="plain" id="back">管理模型服务</button><button class="primary" id="saveTasks">保存归档设置</button></div><div id="routeMsg" hidden role="status"></div></div>
+</section>
+<section id="run" class="card single" hidden>
+<div class="section"><div class="pair"><label>任务<select id="task"></select></label><label>本次使用<select id="use"></select></label></div>
+<p class="hint" id="target"></p></div>
+<div class="section"><label for="prompt">发送内容</label>
+<textarea rows="7" id="prompt" maxlength="24000" placeholder="粘贴要核查的论文题名、摘要，或输入一个问题…"></textarea>
+<div class="row"><p class="hint" id="promptHint"></p><small id="size">0 / 24,000</small></div>
+<div class="row send"><button id="example" class="plain">填入示例</button><button id="send" class="primary">发送给所选模型 →</button></div>
+<div id="runMsg" hidden role="status"></div></div>
+<div id="answerArea" class="section" hidden><div class="row"><h3 id="responseTitle">模型回复</h3><button class="plain" id="copy">复制结果</button></div><div id="answer"></div></div>
+</section>
+<footer><span>论文归档助手　·　模型设置只对本工作台生效</span><span>本机连接　127.0.0.1</span></footer>
+</main></body></html>

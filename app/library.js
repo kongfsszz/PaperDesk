@@ -1,0 +1,265 @@
+'use strict';
+const $=id=>document.getElementById(id),make=(t,s,c)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;if(c)e.className=c;return e};
+let demos;
+let pageHits=null,scanID=0;
+function clearPages(){pageHits=null;scanID++;$('scan').disabled=sample;$('scan').textContent='查找全文和页码'}
+function sourceList(r){return r.sources?.length?r.sources:[r.source||'试跑示例']}
+function link(label,url){const a=make('a',label);a.href=url;a.target='_blank';a.rel='noopener';return a}
+function internal(label,key,hash=''){
+ const a=make('a',label);a.href=Desk.url(key)+hash;return a
+}
+function original(label,r,n){
+ const hash=n?'#page='+n:'';
+ if(Desk.file)return link(label,r.path.split('/').map(encodeURIComponent).join('/')+hash);
+ const btn=make('button',label,'original-link');btn.type='button';
+ btn.onclick=async()=>{
+  btn.disabled=true;
+  try{
+   const content=await Desk.library({op:'original',rid:r.id},true),url=URL.createObjectURL(content);
+   const a=link(label,url+hash);
+   if(content.type!=='application/pdf')a.download=r.path.split('/').pop();
+   a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+  }catch(e){alert(e.message||'未能读取原件。')}finally{btn.disabled=false}
+ };
+ return btn
+}
+function loadChunk(group){
+ if(!Desk.file)return Desk.library({op:'pages',volume:group}).then(d=>d.pages);
+ return new Promise((resolve,reject)=>{
+  const tag=document.createElement('script');
+  tag.src='./运行数据/全文/pages-'+Number(group)+'.js?r='+(window.libraryHealth?.revision||0);
+  tag.onload=()=>{tag.remove();const d=window.paperPages||[];window.paperPages=null;resolve(d)};
+  tag.onerror=()=>{tag.remove();reject(new Error('读取失败'))};document.head.append(tag)
+ })
+}
+async function pageSearch(){
+ if(pageHits){clearPages();draw();return}
+ const q=$('query').value.toLowerCase().trim();
+ if(!q){$('hits').textContent='请输入要在 PDF 原文中查找的词或短语。';$('query').focus();return}
+ const serial=++scanID,rows=new Map(),chunks=[...new Set(src.map(r=>r.volume).filter(Number.isInteger))];
+ $('scan').disabled=true;
+ try{
+  for(let i=0;i<chunks.length;i++){
+   if(serial!==scanID)return;
+   $('hits').textContent='正在查找本机正文　'+(i+1)+' / '+chunks.length;
+   const part=await loadChunk(chunks[i]);
+   let previous=null;
+   for(const [rid,n,raw] of part){
+    if(previous&&previous.id===rid&&previous.n===n-1&&q.includes(' ')){
+      const end=previous.tail.replace(/\s*Authorized licensed use limited to:.*/i,'').replace(/\s+Fig\.\s*\d+\..{0,270}$/i,'').trim();
+      const start=raw.slice(0,550).replace(/^Research Article Vol\. .{0,130}?\/ Journal of Optical Communications and Networking \w+\s+/i,'').trim();
+      const joined=end+' '+start,idx=joined.toLowerCase().indexOf(q);
+      if(idx>=0&&idx<end.length&&idx+q.length>end.length){
+        if(!rows.has(rid))rows.set(rid,[]);
+        if(rows.get(rid).length<4)rows.get(rid).push({page:n-1,next:n,pre:end.slice(Math.max(0,idx-59),idx),key:end.slice(idx)+' [跨页] '+start.slice(0,idx+q.length-end.length-1),post:start.slice(idx+q.length-end.length-1,idx+q.length-end.length+94)});
+      }
+    }
+    previous={id:rid,n,tail:raw.slice(-950)};
+    const idx=raw.toLowerCase().indexOf(q);if(idx<0)continue;
+    if(!rows.has(rid))rows.set(rid,[]);
+    const at=rows.get(rid);if(at.length<4)at.push({page:n,pre:raw.slice(Math.max(0,idx-59),idx),key:raw.slice(idx,idx+q.length),post:raw.slice(idx+q.length,idx+q.length+94)})
+   }
+  }
+  if(serial!==scanID)return;
+  pageHits=rows;$('scan').textContent='返回题录检索';draw()
+ }catch{$('hits').textContent='索引分卷未能读取，请启动归档助手后重试。'}
+ finally{if(serial===scanID)$('scan').disabled=false}
+}
+let sample=false,tab='全部',src=[],count=0,stamp='',path='',revision;
+$('archiveSettings').href=Desk.url('settings');$('reviewList').href=Desk.url('review');
+$('codexEntry').href=Desk.url('settings')+'#tab=connect';
+if(!Desk.file){
+ for(const key of ['inbox','duplicates']){
+  const a=$(key+'Folder'),b=make('button',a.textContent,a.className||'original-link');
+  b.type='button';b.onclick=()=>Desk.folder(key);a.replaceWith(b)
+ }
+}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(path);$('copy').textContent='已复制'}catch{let r=document.createRange();r.selectNodeContents($('folder'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='按 Ctrl+C'}};
+let toastSeen=0,toastClock;
+function updateHealth(){
+ const h=window.libraryHealth,ok=h?.active && Date.now()/1000-h.when<(h.inference?355:20);
+ $('archiveHint').textContent=!ok?'监测未运行时，新下载文件会保留在收件箱。':h.archiveMode==='rules'?'仅本地规则 · 保留原题和摘要，不调用模型。分类不明确时可手动核对。':h.archiveMode==='model'?'模型归档 · 使用题名和摘要片段生成中文题名、分类与概述。':'请检查模型与归档设置。';
+ const t=h?.notice;if(ok&&t?.when>toastSeen&&Date.now()/1000-t.when<20){
+  toastSeen=t.when;clearTimeout(toastClock);const tip=$('archiveToast');tip.textContent=t.title+'\n'+t.text;tip.hidden=false;
+  toastClock=setTimeout(()=>{tip.hidden=true},6000);tip.onclick=()=>{tip.hidden=true}
+ }
+ $('live').className=ok?'on':'';
+ $('live').textContent=ok?(h.inference?'● 模型正在分析论文':'● 正在监测 · '+h.waiting+' 个待处理'):'○ 监测未运行';
+ $('errors').hidden=!h?.errors?.length;
+ $('errors').textContent=(h?.errors||[]).map(e=>e.name+' 留在收件箱，'+e.error).join(' / ');
+}
+const fields=['query','origin','topic','venue','year'];
+function setup(saved=null){
+ const data=sample?demos:src;
+ clearPages();
+ const from=$('origin'),old=from.value;
+ from.replaceChildren(new Option('全部来源',''));
+ for(const n of new Set(data.flatMap(sourceList)))from.add(new Option(n,n));
+ if([...from.options].some(o=>o.value===old))from.value=old;
+ from.onchange=draw;
+ const main=data.filter(r=>r.status!=='重复下载');
+ $('stat').textContent=sample?'正在查看试跑示例':main.length+' 份文献　·　'+main.filter(r=>r.summary).length+' 份中文概述　·　'+main.reduce((sum,r)=>sum+(r.indexedPages||0),0).toLocaleString()+' 页可检索正文';
+ for(const [key,label] of [['topic','全部方向'],['venue','全部刊会'],['year','全部发表年']]){
+  let sel=$(key),last=sel.value;
+  sel.replaceChildren(new Option(label,''));
+  const v=Array.from(new Set(data.map(d=>d[key]||'未确认'))).sort();
+  if(key==='year')v.reverse();
+  v.forEach(n=>sel.add(new Option(n,n)));
+  if(v.includes(last))sel.value=last;
+  sel.onchange=draw;
+ }
+ if(saved){
+  tab=saved.tab;
+  for(const id of fields){
+   const el=$(id),value=saved.fields[id]||'';
+   if(!el.options||[...el.options].some(o=>o.value===value))el.value=value
+  }
+ }
+ draw();
+ if(saved?.fulltext&&!sample)pageSearch()
+}
+function draw(){
+ history.replaceState({tab,sample,fields:Object.fromEntries(fields.map(id=>[id,$(id).value])),fulltext:!!pageHits},'');
+ let data=sample?demos:src,q=$('query').value.toLowerCase().trim();
+ const tabs=$('tabs');tabs.replaceChildren();
+ for(const key of ['全部','已归档','待确认','重复下载']){
+  const n=data.filter(r=>key==='全部'||r.status===key).length;
+  const btn=make('button',key+' '+n);
+  btn.setAttribute('aria-pressed',String(key===tab));btn.onclick=()=>{
+   if(tab===key)return;
+   history.pushState(null,'');tab=key;draw()
+  };tabs.append(btn);
+ }
+ if(tab==='待确认'&&!sample){
+  const next=internal('逐篇核对与查重','review');next.className='action';tabs.append(next)
+ }
+ const rows=data.filter(r=>(tab==='全部'||tab===r.status)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ $('hits').textContent=(pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
+ const list=$('list');list.replaceChildren();count=0;
+ if(!rows.length){
+  const el=make('div',undefined,'empty');
+  el.append(make('h2',data.length?'没有匹配的记录':'还没有归档论文'));
+  if(!data.length){el.append(make('p','启动归档后，将 PDF 放进收件箱。归档完成后，论文会出现在这里。'));let b=make('button','查看演示题录','pri');b.onclick=()=> $('toggle').click();el.append(b)}
+  else{let b=make('button','清除筛选');b.onclick=reset;el.append(b)}
+  list.append(el)
+ }
+ function more(){
+  $('more')?.remove();
+  for(const r of rows.slice(count,count+60)){
+   const el=make('article'),body=make('div'),info=make('aside');
+   const trail=make('div',undefined,'place');
+   [r.topic||'方向待定',r.venue||'刊会待定',r.year||'发表年待定'].forEach((s,i)=>{if(i)trail.append(make('span','　/　'));trail.append(document.createTextNode(s))});
+   body.append(trail);
+   const open=!sample&&r.exists&&/^(论文库|待确认|重复下载)\//.test(r.path)&&!r.path.includes('..'+'/')&&/\.(pdf|caj)$/i.test(r.path);
+   const title=open?original((r.zh||r.title)+' ↗',r):make('strong',r.zh||r.title);
+   title.classList.add('title');
+   body.append(title);
+   if(r.zh&&r.zh!==r.title)body.append(make('p',r.title,'original'));
+   if(r.summary){let excerpt=make('p','','synopsis');excerpt.append(make('b',r.externalRecord?'AI 公开摘要概述':r.summaryBasis?'AI 正文概述':'AI 摘要概述'),document.createTextNode(r.summary));body.append(excerpt)}
+   if(pageHits&&open){
+    for(const part of pageHits.get(r.id)||[]){
+     const hit=make('p','','hit');
+     hit.append(original((r.kind==='CAJ'?'CAJ':'PDF')+' 第 '+part.page+' 页 ↗　',r,part.page));
+     if(part.next)hit.append(original('第 '+part.next+' 页 ↗　',r,part.next));
+     hit.append(document.createTextNode('…'+part.pre),make('mark',part.key),document.createTextNode(part.post+'…'));body.append(hit)
+    }
+   }
+   const note=[r.reason,r.version,(r.keywords||[]).join('　·　'),!sample&&!r.exists?'归档路径已变更':''].filter(Boolean);
+   if(note.length)body.append(make('p',note.join(' · '),'muted'));
+   let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
+   const group=make('div','','evidence');
+   if(r.abstract){
+    const abs=make('details');abs.append(make('summary','展开原文摘要'+(r.ended?'':'片段')),make('p',r.abstract));
+    if(r.extraction)abs.append(make('small',r.extraction));group.append(abs);
+    if(r.page&&open)group.append(original((r.kind==='CAJ'?'CAJ':'PDF')+' 第 '+r.page+(r.pageEnd?'–'+r.pageEnd:'')+' 页 ↗',r,r.page))
+   }
+   if(r.excerpt){
+     const note=make('details');note.append(make('summary',r.externalRecord?'展开公开摘要转述':'展开概述依据 · 正文首段'),make('p',r.excerpt));group.append(note);
+     if(r.externalRecord&&/^https:\/\/ccj\.pku\.edu\.cn\//.test(r.externalRecord))group.append(link('北京大学期刊平台 ↗',r.externalRecord));
+     else if(open)group.append(original('PDF 第 1 页 ↗',r,1))
+   }
+   if(r.alternate&&/^论文库\//.test(r.alternate)&&r.alternate.toLowerCase().endsWith('.pdf')){
+    const other=src.find(d=>d.path===r.alternate&&d.exists);
+    if(other)group.append(original('查看同题 PDF ↗',other))
+   }
+   if(r.same)d.append(make('p','已有文件　'+r.same));
+   if(r.doi)d.append(make('p','DOI　'+r.doi+'　'+(r.verified||'原文提取，待核')));
+   if(r.models?.length)d.append(make('p','模型　'+r.models.join(' · ')));
+   if(r.archiveMode==='rules')d.append(make('p','分类方式　本地关键词规则 · 保留原文标题'));
+   d.append(make('p','来源　'+sourceList(r).join('、')));
+   group.append(d);body.append(group);
+   info.append(make('span',r.status,'label'+(r.status==='已归档'?'':' pending')),make('div','收件 '+r.date),make('div',sourceList(r).join(' / ')));
+   if(!sample&&r.status!=='重复下载'){
+    if(r.status==='待确认'){
+     const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink)
+    }
+    const study=internal('深读与参数','find','#paper='+r.id);if(r.status!=='待确认')study.className='action';info.append(study)
+   }else if(sample)info.append(internal('用模型分析','settings','#paper='+encodeURIComponent(r.title)));
+   el.append(body,info);list.append(el);count++;
+  }
+  if(count<rows.length){const btn=make('button','再显示 60 条');btn.id='more';btn.onclick=more;list.append(btn)}
+ }
+ more();$('total').textContent=(sample?'示例 · ':'本机 · ')+rows.length+' 条记录　/　收件日期取自 Windows 文件创建时间';
+}
+function reset(){tab='全部';for(const id of fields)$(id).value='';setup()}
+async function viewExamples(yes){
+ if(yes&&!demos){
+  if(Desk.file){await offlineSnapshot('示例');demos=window.paperExamples}
+  else demos=(await Desk.library({op:'examples'})).rows
+ }
+ sample=yes;$('notice').hidden=!sample;$('toggle').textContent=sample?'返回我的目录':'查看试跑示例'
+}
+$('toggle').onclick=async()=>{
+ try{await viewExamples(!sample);reset()}catch(e){report(e)}
+};
+$('scan').onclick=pageSearch;$('query').oninput=()=>{clearPages();draw()};$('query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!sample&&!$('scan').disabled)pageSearch()};
+function offlineSnapshot(name){
+ return new Promise((resolve,reject)=>{
+  const s=document.createElement('script');s.src=name==='示例'?'./library_examples.js':'./运行数据/'+name+'.js?t='+Date.now();
+  s.onload=()=>{s.remove();resolve()};
+  s.onerror=()=>{s.remove();reject(Error('未找到'+name+'快照，请先运行归档助手。'))};
+  document.head.append(s)
+ })
+}
+async function catalog(){
+ if(Desk.file){
+  path=decodeURIComponent(new URL('./00_收件箱/',location.href).pathname).replace(/^\//,'').replaceAll('/','\\');
+  await offlineSnapshot('目录')
+ }else{
+  const value=await Desk.library({op:'catalog'});
+  window.libraryRows=value.rows;window.libraryHealth=value.health;path=value.inbox
+ }
+ $('folder').textContent=path;
+ const next=JSON.stringify(window.libraryRows);
+ revision=window.libraryHealth?.revision;
+ if(next!==stamp){
+  const first=!stamp;stamp=next;src=window.libraryRows||[];
+  if(first&&history.state?.fields)await restoreLibrary();
+  else if(!sample)setup()
+ }
+}
+async function restoreLibrary(){
+ const saved=history.state;
+ if(!saved?.fields)return;
+ await viewExamples(saved.sample);
+ setup(saved)
+}
+Desk.listen(()=>restoreLibrary().catch(report));
+function report(e){
+ $('live').textContent='○ 连接不可用';
+ $('errors').hidden=false;$('errors').textContent=e.message||'无法读取本机论文库。'
+}
+let polling=false;
+async function refresh(first=false){
+ if(polling)return;
+ polling=true;
+ try{
+  if(Desk.file)await offlineSnapshot('状态').catch(()=>{window.libraryHealth=null});
+  else if(!first)window.libraryHealth=(await Desk.library({op:'health'})).health;
+  if(first||!stamp||window.libraryHealth?.revision!==revision)await catalog();
+  updateHealth()
+ }catch(e){report(e)}finally{polling=false}
+}
+refresh(true);
+setInterval(()=>{if(!document.hidden)refresh()},3200);
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});

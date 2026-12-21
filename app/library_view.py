@@ -1,0 +1,74 @@
+"""Authenticated library view for the loopback UI. No directory tree is served."""
+from contextlib import closing
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from providers import Problem
+
+FOLDERS = {'archive': '论文库', 'inbox': '00_收件箱', 'duplicates': '重复下载'}
+JSON = 'application/json'
+
+
+def snapshot(path, name, default=None):
+    # Parse the offline export strictly as JSON. Never execute a data file over HTTP.
+    if not path.exists() and default is not None:
+        return default
+    prefix = 'window.' + name + '='
+    if path.resolve(strict=True) != path or not path.is_file():
+        raise ValueError()
+    text = path.read_text(encoding='utf-8').strip()
+    if not text.startswith(prefix) or not text.endswith(';'):
+        raise ValueError()
+    return json.loads(text[len(prefix):-1])
+
+
+def open_folder(root, key):
+    target = root / FOLDERS[key]
+    if (target.resolve(strict=True) != target or not target.is_dir()
+            or getattr(target.lstat(), 'st_file_attributes', 0) & 0x400):
+        raise Problem('本机目录不可用。')
+    os.startfile(str(target))
+
+
+def original(state, rid):
+    from paper_review import get_db
+    from duplicate_review import valid_path
+    with closing(get_db(state)) as db:
+        row = db.execute('SELECT path,info,digest FROM records WHERE id=? AND pending=0', (rid,)).fetchone()
+    if not row:
+        raise Problem('原件已移出论文库，请刷新后再试。')
+    path = valid_path(state.parent, {'path': row[0], 'm': json.loads(row[1])})
+    content = path.read_bytes()
+    if hashlib.sha256(content).hexdigest() != row[2]:
+        raise Problem('原件已经变化，请核对后再打开。')
+    return content, 'application/pdf' if path.suffix.lower() == '.pdf' else 'application/octet-stream'
+
+
+def dispatch(state, data):
+    op = data.get('op')
+    try:
+        if op == 'folder':
+            open_folder(state.parent, data['key'])
+            return {'opened': True}, JSON
+        if op == 'original':
+            return original(state, int(data['rid']))
+        if op == 'examples':
+            path = Path(__file__).resolve().with_name('library_examples.js')
+            return {'rows': snapshot(path, 'paperExamples')}, JSON
+        if op in ('catalog', 'health'):
+            value = {'health': snapshot(state/'状态.js', 'libraryHealth', {})}
+            if op == 'catalog':
+                value.update(rows=snapshot(state/'目录.js', 'libraryRows', []),
+                             inbox=str(state.parent/FOLDERS['inbox']) + os.sep)
+            return value, JSON
+        if op == 'pages':
+            volume = data.get('volume')
+            if type(volume) is not int or not 0 <= volume < 10**9:
+                raise ValueError()
+            pages = snapshot(state/'全文'/f'pages-{volume}.js', 'paperPages')
+            return {'pages': pages}, JSON
+    except OSError as exc:
+        raise Problem('未能读取本机目录或文件，请确认归档助手已启动。') from exc
+    raise ValueError()

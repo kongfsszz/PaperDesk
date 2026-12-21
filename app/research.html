@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>研究工作台 · 个人文献知识库</title>
+<link rel="stylesheet" href="research.css"><link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script><script defer src="research.js"></script></head>
+<body><header id="desk-header" data-view="research"></header>
+
+<main>
+<div id="alert" role="alert" hidden></div>
+<div class="mast"><div><h1 id="heading">检索本地论文</h1><p id="sub"></p></div><button id="csv" hidden>更新 CSV 快照</button><button id="auto" hidden></button></div>
+<form id="form">
+<div class="search"><input id="query" type="search" autocomplete="off" maxlength="350" aria-label="研究问题或论文题目"><button class="primary" id="submit">检索证据</button></div>
+<div id="filters"><select id="topic" aria-label="研究方向"></select>
+<select id="kind" aria-label="参数类别"></select>
+<input id="unit" type="text" maxlength="24" placeholder="精确单位，如 μs" aria-label="单位">
+<select id="role" aria-label="参数类型"></select><select id="verdict" aria-label="复核状态"></select>
+<button type="button" id="scope" hidden></button><button type="button" id="reset">清空筛选</button></div>
+<div class="samples" id="samples"></div></form>
+<div class="row"><p id="status" role="status" aria-live="polite"></p><div class="actions"><button id="versions" hidden>包含同题版本</button><button id="model" hidden></button></div></div>
+<div id="ai"></div><div id="result"></div><button id="more" hidden>加载更多</button>
+<footer><span id="local">连接本机</span>　文件页从 1 开始计数，可能与期刊印刷页码不同。页内文本经过排版归一化，引用前请对照原件。<p id="route"></p></footer>
+</main>
+<dialog id="dialog"><div class="dialogtop"><h2 id="dlgtitle"></h2><button id="close">关闭</button></div><div id="dlg"></div></dialog>
+</body></html>

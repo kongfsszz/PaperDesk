@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>个人文献知识库 · 科研工作台</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script><script src="library.js" defer></script></head><body>
+<header id="desk-header" data-view="library"></header>
+<main>
+<div class="row"><div><h1>个人文献知识库</h1><p id="stat"></p></div><span id="live" role="status">检查监测状态…</span></div>
+<section class="box setup"><h2>论文收件箱</h2><div class="row"><div class="path" id="folder"></div><div class="controls"><button id="copy">复制路径</button><a class="action" id="inboxFolder" href="./00_收件箱/" target="_blank" rel="noopener">打开收件箱 ↗</a></div></div>
+<p><span id="archiveHint">文件稳定后自动归档并建立本地索引。</span>　<a id="archiveSettings" href="./模型设置.html">归档方式与通知</a>　<a id="codexEntry" href="./模型设置.html#tab=connect">Codex 连接</a></p>
+<div id="errors" hidden></div></section>
+<div class="row"><nav id="tabs" aria-label="归档状态"></nav><button id="toggle">查看试跑示例</button></div>
+<div id="notice" hidden>试跑示例 · 以下均为虚构的演示题录，不计入你的实际目录。</div>
+<section class="box"><div class="filters"><input id="query" type="search" aria-label="搜索" placeholder="搜中英文题名、摘要、关键词或 DOI"><select id="origin" aria-label="文件来源"></select><select id="topic" aria-label="研究方向"></select><select id="venue" aria-label="期刊或会议"></select><select id="year" aria-label="发表年"></select></div>
+<div id="meta"><span id="hits" role="status"></span><button id="scan">查找全文和页码</button></div><div id="list"></div></section>
+<footer><span id="total"></span><div class="links"><a id="reviewList" href="./待确认核对.html">待确认清单与回收站</a><a id="duplicatesFolder" href="./重复下载/" target="_blank" rel="noopener">重复下载目录 ↗</a></div></footer>
+</main>
+<div id="archiveToast" role="status" aria-live="polite" hidden></div>
+</body></html>

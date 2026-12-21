@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>核对与查重 · 个人论文库</title><link rel="stylesheet" href="review.css"><link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script><script src="review.js" defer></script></head>
+<body>
+<header id="desk-header" data-view="review"></header>
+<div class="desk-secondary"><div class="desk-sub"><nav aria-label="核对与查重分栏"><button id="backlog">待确认</button><button id="trash">回收站</button></nav></div></div>
+<main>
+<div class="row top"><div><h1 id="title">逐篇核对</h1><p id="counts" class="sub">正在比对本机论文…</p></div><button id="rescan">重新查重</button></div>
+<div id="alert" hidden role="alert"></div><div id="message" hidden role="status"></div>
+<div class="cols">
+<aside><div class="filters"><input type="search" placeholder="搜编号、标题或原文件名" aria-label="筛选文献" id="query">
+<select aria-label="核对分类" id="filter"></select><div id="total" class="sub"></div></div><div id="queue"></div></aside>
+<section id="reader" aria-live="polite"></section></div>
+<footer>按 SHA-256 核对文件内容。文字和画面一致的 PDF 仍可能有不同的元数据、附件或批注。仅同题、同 DOI 或同页数的文献请先核对版本。</footer>
+</main>
+<dialog id="modal"><div class="row dialogtop"><h2 id="dialogtitle"></h2><button id="close">关闭</button></div><div id="body"></div></dialog>
+</body></html>

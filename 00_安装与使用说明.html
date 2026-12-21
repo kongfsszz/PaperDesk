@@ -1,0 +1,59 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>PaperDesk · 安装与使用说明</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef4f3;color:#25444d;font:16px/1.8 "Segoe UI","Microsoft YaHei UI",sans-serif}header{position:sticky;top:0;background:#102f3b;color:#fff}header div{margin:auto;max-width:960px;display:flex;align-items:center;justify-content:space-between;padding:12px 20px;gap:5px;flex-wrap:wrap}header b{font-size:20px}header a{color:#b2eadb;text-decoration:none;margin-left:22px;font-size:14px}main{max-width:940px;margin:24px auto;padding:0 14px}section{scroll-margin-top:104px;margin:0 0 22px;padding:34px 42px;background:white;border-radius:16px;border:1px solid #d9e6e6}
+h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;margin:22px 0 12px;border-left:4px solid #007465;padding-left:14px;line-height:1.3}small{font-size:14px;color:#007465;font-weight:700}.sub{color:#516f78;font-size:15px;margin:3px 0 18px;padding-bottom:15px;border-bottom:1px solid #dae5e5}.row{display:grid;grid-template-columns:150px 1fr;padding:12px 0;border-bottom:1px solid #e3ebec}.row strong{color:#007465}.step{margin:16px 0}.step p,.note p,.warn p,.quote p{margin-top:3px}.note,.warn,.quote{border-radius:9px;padding:15px 18px;margin:18px 0;background:#e8f6f2}.warn{background:#fff4e2}.warn strong{color:#865111}.quote{background:#e9f1fb}.links,.flow{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px;margin-top:20px}a{color:#006659;text-underline-offset:4px}.flow span{border-radius:6px;background:#e9f4f3;flex:1;padding:10px;color:#076c60;text-align:center;font-weight:600}.flow span:last-child{background:#112f3b;color:white}p,strong{overflow-wrap:anywhere}
+@media(max-width:650px){section{padding:19px 16px}header div{padding:8px 14px}header nav{width:100%;display:flex;justify-content:space-between}header a{margin:0}.row{grid-template-columns:1fr}.links,.flow{gap:8px}.flow span{min-width:120px}h1{font-size:24px}body{font-size:15px}}
+@media print{header{display:none}body{background:white;font-size:10pt}section{padding:0;break-before:page;border:none}section:first-child{break-before:avoid}.step,.row,.note,.quote,.warn{break-inside:avoid}}
+</style></head><body><header><div><b>PaperDesk</b><nav>
+<a href="#p1">01 安装</a>
+<a href="#p2">02 使用</a>
+<a href="#p3">03 可选连接</a>
+<a href="#p4">04 维护</a>
+</nav></div></header><main>
+<section id="p1"><small>01　/　安装</small><h1>第一次运行 PaperDesk</h1><p class="sub">PaperDesk 由 AI 完成开发。项目介绍、安装与使用说明也全部由 AI 编写。</p>
+<div class="note"><strong>先准备一个固定目录</strong><p>把收到的 ZIP 完整解压到自己有写入权限的短路径，如 D:\PaperDesk。打开能看到 01、02 两个脚本的文件夹。请勿直接在压缩包里运行。</p></div>
+<h2>环境清单</h2>
+<div class="row"><strong>电脑和浏览器</strong><p>Windows 10 或 11，x64 电脑。准备 Edge 或 Chrome。安装时需要联网下载依赖，之后本地归档和检索可以离线使用。</p></div>
+<div class="row"><strong>Python</strong><p>使用 64 位标准版 CPython，最低 3.10。已实测 3.10.11 和 3.11.9。新装建议选 3.11 x64，保留 pip、venv 和启动器，勾选 Add python.exe to PATH。</p></div>
+<div class="row"><strong>Python 库</strong><p>直接依赖 PyMuPDF 1.28.0 和 requests 2.34.2。安装脚本会按 requirements.txt 在本目录的 .venv 中安装，完整清单见第 4 页。</p></div>
+<div class="row"><strong>可选软件</strong><p>使用本地规则无需 Codex、API 密钥、Office 或数据库软件。想用 AI 或从 Codex 查询论文，按第 3 页配置。</p></div>
+<h2>安装一次，日常只用第二步</h2>
+<div class="step"><strong>01_安装环境.cmd</strong><p>双击后等待出现“安装完成”。首次运行会下载依赖、检查 SQLite 并创建自己的空库。看到“Press any key”后按任意键关闭。</p></div>
+<div class="step"><strong>02_启动工作台.cmd</strong><p>双击后浏览器打开论文库。首页显示“正在监测”，任务栏右下角出现托盘图标，即可放入论文。首次显示 0 份是正常的。</p></div>
+<div class="links"><strong>官方下载</strong><a href="https://www.python.org/downloads/release/python-3119/">Python 3.11.9 安装页</a><a href="https://www.python.org/downloads/windows/">其他 Windows 版本</a></div>
+</section>
+<section id="p2"><small>02　/　使用</small><h1>从下载论文到核对原文</h1><p class="sub">先用一份可复制文字的 PDF 副本走完下面的流程。</p>
+<div class="flow"><span>01　放入收件箱</span><span>02　识别与归档</span><span>03　检索与核对</span></div>
+<h2>收件与分类</h2>
+<div class="step"><strong>把 PDF 副本放进 app\00_收件箱</strong><p>在论文库首页点击“打开收件箱”或“复制路径”。可以把浏览器另存位置设在这里。只检查该目录顶层的 PDF 和部分带文字层的 CAJ，不会扫描下载目录或微信。</p></div>
+<div class="step"><strong>等待文件下载完成</strong><p>文件稳定后开始处理。成功时文件从收件箱移入 app\论文库，按研究方向、期刊或会议、发表年份分层。示例路径为 论文库\生物学\示例期刊\2025。</p></div>
+<div class="step"><strong>补充本地规则</strong><p>打开“模型设置 → 自动归档 → 不使用大模型”。选择方向或输入新方向，填入中英文关键词，再点“本地试分类”和“保存归档设置”。修改只影响后续新论文。</p></div>
+<h2>检查结果与引用</h2>
+<div class="row"><strong>待确认与重复</strong><p>打开“核对与查重”，对照原文后确认归档。删除会先移入论文回收站，可还原。内容完全相同的下载副本放入 app\重复下载。</p></div>
+<div class="row"><strong>查原文</strong><p>在首页输入关键词并点“查找全文和页码”。也可用“跨论文检索”查实验条件，用“参数证据库”筛选单位，用“论文深读”查看分项摘录。</p></div>
+<div class="warn"><strong>引用前请打开原件</strong><p>页码从文件第 1 页开始，可能与出版页码不同。参数是自动提取的候选，引用前请核对原句、数值、单位、适用条件和图表脚注。</p></div>
+</section>
+<section id="p3"><small>03　/　可选连接</small><h1>什么时候需要 Codex</h1><p class="sub">可以只用本地规则、只连接其中一个方向，或同时启用两种用法。</p>
+<h2>A   让工作台调用模型</h2>
+<div class="step"><strong>安装 Codex CLI 并使用自己的账户登录</strong><p>按下方官方指南安装 Windows 可用的 Codex CLI。新开终端，运行 codex --version 和 codex login status。尚未登录时运行 codex login，按提示完成登录。</p></div>
+<div class="step"><strong>在工作台选模型</strong><p>点首页“Codex 连接”，或打开“模型设置 → 模型服务 → ChatGPT · Codex”。点击“刷新账户”，选择可用模型并保存。“测试连接”会发送固定测试短语，可能消耗额度。</p></div>
+<div class="step"><strong>决定是否自动调用</strong><p>进入“自动归档”，选“使用已选模型”并保存后，新论文才会按选定模型分类、生成中文题名和概述。也可在“模型服务”填自己的外部 API 地址和密钥，费用按所选服务计算。</p></div>
+<h2>B   让 Codex 查本机论文</h2>
+<div class="step"><strong>运行 04_连接Codex.cmd</strong><p>完成第 1 页的安装并装好 Codex CLI 后，双击该脚本。首次注册会询问是否添加 paperdesk，输入 Y 并回车。已有同名工具会保留原配置。</p></div>
+<div class="step"><strong>检查连接并在新对话里提问</strong><p>回到“Codex 连接”点“检查连接”。看到 6 个只读工具后，新开 Codex 对话。可用题名、全文、参数、深读卡、文件页和库状态查询。</p></div>
+<div class="quote"><strong>可以这样问</strong><p>查我的论文库，找出与光网络有关的实验参数。请列出每篇的原题、参数、单位、适用条件、原句和文件页码。</p></div>
+<div class="warn"><strong>先判断论文是否适合交给模型</strong><p>AI 归档会发送题名和摘要片段，AI 深读会发送精选原文。Codex 检索命中的内容和路径会进入当前对话。涉密稿件请留在本地，并遵守所在机构的资料使用要求。</p></div>
+<div class="links"><strong>官方指南</strong><a href="https://learn.chatgpt.com/docs/codex/cli">Codex CLI 安装与登录</a><a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">Codex MCP 设置</a></div>
+</section>
+<section id="p4"><small>04　/　维护</small><h1>故障排查与资料备份</h1><p class="sub">关闭浏览器会保留后台监测。右键托盘图标可退出，也可双击 03_停止工作台.cmd。</p>
+<h2>常见问题</h2>
+<div class="row"><strong>找不到 Python</strong><p>在新终端运行 py -3 --version 或 python --version。找不到时安装标准 64 位 Python 并启用 PATH，再运行 01。不要另装名为 fitz 的包。</p></div>
+<div class="row"><strong>下载或安装失败</strong><p>检查网络、磁盘空间和目录写权限，重跑 01。若 .venv 因移动目录而失效，请在新位置重新解压和安装，保留旧目录里的资料。</p></div>
+<div class="row"><strong>网页打不开</strong><p>确认 02 已启动，只运行一套工作台。若提示端口 18741 被占用，先退出另一套工作台。后台重启后从托盘重新打开。启动日志在 app\运行数据\启动日志.txt。</p></div>
+<div class="row"><strong>论文还在收件箱</strong><p>查看首页提示。下载未完成、加密 PDF、扫描件、非论文或模型异常都可能导致保留原件。请先用含可选中文字的 PDF 测试。</p></div>
+<div class="row"><strong>Codex 无工具</strong><p>确认 CLI 可用并已执行 04，在终端用 codex mcp get paperdesk 核对路径。只有确定要解除本工具注册时才运行 codex mcp remove paperdesk。</p></div>
+<h2>备份和转发</h2>
+<div class="note"><strong>先退出工作台，再备份 app 整个文件夹</strong><p>论文原件在 app\论文库，索引、人工复核和设置在 app\运行数据。备份应保密。换电脑后重新安装依赖、登录并按需重新设置密钥。再次分享时只转发最初收到的 ZIP。</p></div>
+<div class="row"><strong>依赖锁定清单</strong><p>PyMuPDF 1.28.0、requests 2.34.2、certifi 2026.11.20、charset-normalizer 3.5.3、idna 3.22、urllib3 2.8.1。SQLite 和虚拟环境来自 Python 标准库。</p></div>
+<div class="links"><strong>软件包说明</strong><a href="https://pypi.org/project/pymupdf/1.28.0/">PyMuPDF 1.28.0</a><a href="https://pypi.org/project/requests/2.34.2/">Requests 2.34.2</a></div>
+</section>
+</main></body></html>

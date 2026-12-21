@@ -1,0 +1,8 @@
+# Windows x64, Python 3.10+ | direct dependencies
+PyMuPDF==1.28.0
+requests==2.34.2
+# requests dependencies tested with this release
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+urllib3==2.8.1
