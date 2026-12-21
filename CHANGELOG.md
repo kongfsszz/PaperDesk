@@ -1,5 +1,12 @@
 # PaperDesk 版本记录
 
+## v0.5.1
+
+PaperDesk 采用 [GNU AGPL 第 3 版](https://github.com/kongfsszz/PaperDesk/blob/v0.5.1/LICENSE)（`AGPL-3.0-only`）。程序、项目介绍和使用说明由 AI 编写。
+
+- Windows ZIP 增加许可证全文、[第三方组件与源码说明](https://github.com/kongfsszz/PaperDesk/blob/v0.5.1/THIRD_PARTY_NOTICES.md)和打包脚本，保留程序源码与安装脚本。需要测试和文档生成工具时，请下载 [v0.5.1 完整源码](https://github.com/kongfsszz/PaperDesk/archive/refs/tags/v0.5.1.zip)。
+- 与 v0.5.0 相比，应用功能和安装依赖没有变化。已安装 v0.5.0 的用户无需重装。分享给朋友时请使用本版发行包，避免带入个人资料。
+
 ## v0.5.0
 
 全站增加外观和启动设置。程序、项目介绍和说明书由 AI 编写。

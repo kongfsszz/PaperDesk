@@ -4,7 +4,7 @@
 
 写论文时，记得某篇文章用过一个参数，却想不起原句在哪里？PaperDesk 能从你电脑上的论文里找出候选数值、单位和出处。点击页码可以回看上下文，再打开 PDF 核对实验条件。
 
-[下载 Windows 版](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Windows-x64.zip) · [安装与使用说明（PDF）](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Guide-zh-CN.pdf) · [版本记录](CHANGELOG.md) · [反馈问题](https://github.com/kongfsszz/PaperDesk/issues)
+[下载 Windows 版](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Windows-x64.zip) · [安装与使用说明（PDF）](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Guide-zh-CN.pdf) · [版本记录](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [反馈问题](https://github.com/kongfsszz/PaperDesk/issues)
 
 ![Windows 发布](https://github.com/kongfsszz/PaperDesk/actions/workflows/windows.yml/badge.svg?event=push)
 
@@ -71,3 +71,13 @@
 - 本地归档和检索可以离线使用。启用模型后，题名、摘要或所选正文会发给选定的服务，可能消耗额度。Codex 查证返回的片段和路径会进入发起查询的对话。
 - 更新前先退出工作台，备份整个 `app` 目录。下载新版本后参照[升级说明](docs/maintenance.md#更新自己的安装)。分享给别人时请发[最新发行版](https://github.com/kongfsszz/PaperDesk/releases/latest)。
 - 开发、测试和发布步骤见[维护说明](docs/maintenance.md)。若发现问题，提交反馈前请替换真实题名、账户、路径和密钥。
+
+## 开源许可与源码
+
+除另有说明的第三方内容外，PaperDesk 的程序、脚本和随附文档按 [GNU Affero General Public License 第 3 版](LICENSE)（仅限第 3 版，`AGPL-3.0-only`）授权。你可以依照许可证使用、修改和再分发，包括商业使用。在适用法律允许的范围内，本项目不提供任何担保。
+
+- **分享给朋友**时，建议直接发送[对应版本的发行页](https://github.com/kongfsszz/PaperDesk/releases)。从 v0.5.1 起，Windows ZIP 内含程序源码、安装及打包脚本、许可证和[第三方组件说明](THIRD_PARTY_NOTICES.md)。同一发行页的 **Source code (zip)** 还包含测试和文档生成工具。
+- **发布修改版**时，保留版权、许可和免责声明，注明修改及日期，按 AGPL 第 3 版授权受其约束的整体作品。提供可执行文件下载时，请在同一下载位置提供对应的完整源码和必要脚本，无需额外付费。
+- **提供网络服务**时，如果你的修改版支持用户通过网络远程交互，请在显著位置向这些用户提供免费获取该版本对应源码的入口。详见 [LICENSE 第 13 条](LICENSE)。
+
+使用 PaperDesk 不会要求你公开论文、笔记、稿件、索引或密钥。请勿分享个人安装目录。

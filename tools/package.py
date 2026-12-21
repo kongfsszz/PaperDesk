@@ -19,6 +19,7 @@ workspace.py workspace.html workspace.js workspace.css writing_match.py claim_re
 FILES = [
     "00_安装与使用说明.html", "00_安装与使用说明.pdf", "01_安装环境.cmd", "02_启动工作台.cmd",
     "03_停止工作台.cmd", "04_连接Codex.cmd", "05_桌面与自启.cmd", "requirements.txt", "README.md", "CHANGELOG.md",
+    "LICENSE", "THIRD_PARTY_NOTICES.md", "tools/package.py",
     "docs/parameters.png", "docs/maintenance.md", "docs/workspace.md",
     *("app/" + n for n in APP.split()),
     *("app/托盘图标/" + n + ".ico" for n in ("watch", "busy", "warning", "stop")),

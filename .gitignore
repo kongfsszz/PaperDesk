@@ -4,6 +4,8 @@
 !/.gitattributes
 !/README.md
 !/CHANGELOG.md
+!/LICENSE
+!/THIRD_PARTY_NOTICES.md
 !/AGENTS.md
 !/requirements.txt
 !/00_安装与使用说明.pdf

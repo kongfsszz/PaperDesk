@@ -36,3 +36,4 @@ py -3.11 -m venv .venv
 - 发布时在 `CHANGELOG.md` 写入新版本条目，并创建同名带注释标签，例如 `## v0.6.0` 和 `git tag -a v0.6.0 -m "PaperDesk v0.6.0"`。请替换为实际版本号，保留已有标签。
 - 推送新标签后，GitHub 直接打包一次并上传 Windows ZIP、PDF 和 SHA-256 清单。确认发行页及附件生成即可。遇到打包或下载异常时再做本地构建和下载比对。
 - 新增运行所需文件时同时更新 `tools/package.py` 的发布清单和 `.gitignore`。不要打包开发工作目录，不要使用带真实数据的截图。
+- 变更依赖时同步更新 [第三方组件与源码](../THIRD_PARTY_NOTICES.md) 中的版本、许可和源码链接。Windows ZIP 保留 [LICENSE](../LICENSE)、第三方说明、程序源码、安装与打包脚本。分享时请提供同一标签的发行页。
