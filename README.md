@@ -6,7 +6,7 @@
 
 [下载 Windows 版](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Windows-x64.zip) · [安装与使用说明（PDF）](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Guide-zh-CN.pdf) · [版本记录](CHANGELOG.md) · [反馈问题](https://github.com/kongfsszz/PaperDesk/issues)
 
-![Windows 自动测试](https://github.com/kongfsszz/PaperDesk/actions/workflows/windows.yml/badge.svg?branch=main)
+![Windows 发布](https://github.com/kongfsszz/PaperDesk/actions/workflows/windows.yml/badge.svg?event=push)
 
 ## 先试一次
 
