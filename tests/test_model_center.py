@@ -127,16 +127,23 @@ class TestCenter(unittest.TestCase):
                 self.assertIn('navigation.js',page.text)
                 self.assertNotIn(server.nonce,page.text)
                 self.assertNotIn('example-1.pdf',page.text)
-            for route in ('/navigation.js','/navigation.css','/library.js','/library.css','/workspace.js','/workspace.css'):
+            for route in ('/appearance.js','/appearance.css','/navigation.js','/navigation.css','/library.js','/library.css','/workspace.js','/workspace.css'):
                 self.assertEqual(s.get(origin+route).status_code,200)
             for route in ('/运行数据/目录.js','/api/library','/论文库/example-1.pdf'):
                 self.assertEqual(s.get(origin+route).status_code,404)
             def call(op,**data):
                 return s.post(origin+'/api/library',json=dict(op=op,**data))
             self.assertEqual(call('catalog').status_code,403)
-            for route in ('/api/workspace','/api/backups','/api/read-preview'):
+            for route in ('/api/workspace','/api/backups','/api/read-preview','/api/desktop'):
                 self.assertEqual(s.post(origin+route,json={'op':'list'}).status_code,403)
             s.headers.update({'Origin':origin,'X-Paperdesk':server.nonce})
+            self.assertEqual(s.post(origin+'/api/desktop',json={'op':'status'}).status_code,403)
+            server.desktop=lambda d:dict(startup='on',desktop='off')
+            self.assertEqual(s.post(origin+'/api/desktop',json={'op':'status'}).json(),dict(startup='on',desktop='off'))
+            for route in ('/','/library','/research','/workspace','/review'):
+                page=s.get(origin+route).text
+                self.assertIn('appearance.css',page)
+                self.assertLess(page.index('appearance.js'),page.index('<body'))
             self.assertEqual(s.post(origin+'/api/workspace',json={'op':'catalog'}).json()['papers'],[])
             for op in ('list','create','restore'):
                 self.assertEqual(s.post(origin+'/api/backups',json={'op':op}).status_code,404)

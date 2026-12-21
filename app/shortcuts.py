@@ -3,6 +3,8 @@ import ctypes
 from contextlib import contextmanager
 from pathlib import Path
 import os
+import sys
+import threading
 import uuid
 
 
@@ -75,6 +77,9 @@ def write_link(path,pythonw,app,arguments,startup):
 
 
 def link_args(app,startup):
+    # Standalone archive installations predate the virtual-environment launcher.
+    if not (app/'desktop.py').is_file():
+        return '-B "'+str(app/'archive.py')+'"'+('' if startup else ' --open')
     mode='background' if startup else 'start'
     return '-E -s -B -X utf8 "'+str(app/'desktop.py')+'" '+mode
 
@@ -103,7 +108,7 @@ def set_link(app,pythonw,directory,*,startup,enable):
     if status=='other':
         raise RuntimeError('同名快捷方式不属于本次安装，已保留。请先核对 '+str(target))
     if enable and status=='off':
-        if not pythonw.is_file() or not (app/'desktop.py').is_file():
+        if not pythonw.is_file() or not any((app/f).is_file() for f in ('desktop.py','archive.py')):
             raise RuntimeError('请先运行 01_安装环境.cmd。')
         directory.mkdir(parents=True,exist_ok=True)
         # Rename on Windows fails rather than overwriting a concurrently created link.
@@ -120,6 +125,33 @@ def set_link(app,pythonw,directory,*,startup,enable):
     if link_status(app,pythonw,directory,startup)!=('on' if enable else 'off'):
         raise RuntimeError('无法确认快捷方式的状态，请检查文件夹权限。')
     return target
+
+
+_lock=threading.Lock()
+
+
+def desktop_request(data):
+    """Only this installation and these two named links can be managed from the workbench."""
+    if not isinstance(data,dict):raise ValueError()
+    read=data=={'op':'status'}
+    if not read and (set(data)!={'op','name','enabled'} or data['op']!='set'
+                     or data['name'] not in ('desktop','startup') or type(data['enabled']) is not bool):
+        raise ValueError()
+    app=Path(__file__).resolve().parent
+    pythonw=(app.parent/'.venv'/'Scripts'/'pythonw.exe' if (app/'desktop.py').is_file()
+             else Path(sys.executable).with_name('pythonw.exe'))
+    with _lock:
+        if not read:
+            startup=data['name']=='startup'
+            set_link(app,pythonw,folder(startup),startup=startup,enable=data['enabled'])
+        result={}
+        for name in ('desktop','startup'):
+            startup=name=='startup'
+            try:
+                status=link_status(app,pythonw,folder(startup),startup)
+                result[name]='unavailable' if status=='off' and not pythonw.is_file() else status
+            except (RuntimeError,OSError):result[name]='unavailable'
+        return result
 
 
 def configure(app,pythonw):

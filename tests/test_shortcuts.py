@@ -46,6 +46,40 @@ class LauncherTests(unittest.TestCase):
             manage.assert_not_called()
 
     @unittest.skipUnless(os.name=='nt','Requires Windows shell')
+    def test_existing_archive_links_can_be_managed_in_place(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp).resolve()
+            app=root/'installation'
+            app.mkdir()
+            (app/'archive.py').touch()
+            with patch.object(shortcuts,'__file__',str(app/'shortcuts.py')),patch.object(
+                 shortcuts,'folder',side_effect=lambda startup:root/('login' if startup else 'desktop')):
+                self.assertEqual(shortcuts.desktop_request({'op':'status'}),dict(startup='off',desktop='off'))
+                self.assertFalse((root/'login').exists())
+                for name in ('startup','desktop'):
+                    state=shortcuts.desktop_request(dict(op='set',name=name,enabled=True))
+                    self.assertEqual(state[name],'on')
+                    target=root/('login' if name=='startup' else 'desktop')/'PaperDesk.lnk'
+                    exe,cwd,args=shortcuts.link_values(target)
+                    self.assertEqual(cwd.resolve(),app)
+                    self.assertIn('archive.py',args)
+                    self.assertEqual('--open' in args,name=='desktop')
+                self.assertEqual(shortcuts.desktop_request(dict(op='set',name='startup',enabled=False)),
+                                 dict(startup='off',desktop='on'))
+                self.assertFalse((root/'login'/'PaperDesk.lnk').exists())
+                self.assertTrue((root/'desktop'/'PaperDesk.lnk').exists())
+
+    def test_only_explicit_shortcut_operations_are_accepted(self):
+        with patch.object(shortcuts,'folder') as get_folder,patch.object(shortcuts,'set_link') as write:
+            for payload in (dict(op='delete'),dict(op='status',path='other'),
+                            dict(op='set',name='other',enabled=True),
+                            dict(op='set',name='startup',enabled='false'),
+                            dict(op='set',name='desktop',enabled=False,path='arbitrary')):
+                with self.assertRaises(ValueError):shortcuts.desktop_request(payload)
+            write.assert_not_called()
+            get_folder.assert_not_called()
+
+    @unittest.skipUnless(os.name=='nt','Requires Windows shell')
     def test_create_verify_conflict_and_remove(self):
         with tempfile.TemporaryDirectory() as temp:
             base=Path(temp)/"测试 & user's folder"

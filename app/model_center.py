@@ -18,6 +18,7 @@ ADDR = "127.0.0.1"
 PORT = 18741
 URL = f"http://{ADDR}:{PORT}/"
 ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
+          "/appearance.css": ("appearance.css","text/css"),"/appearance.js": ("appearance.js","text/javascript"),
           "/ui.js": ("ui.js","text/javascript"),"/research": ("research.html","text/html"),
           "/research.css": ("research.css","text/css"),"/research.js": ("research.js","text/javascript"),
           "/review": ("review.html","text/html"),"/review.css": ("review.css","text/css"),
@@ -74,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
                 or self.headers.get_content_type()!="application/json"):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
@@ -84,6 +85,12 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<size<=140000: return self.answer(413,{"error":"内容过长，请缩短后重试。"})
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict): raise ValueError()
+            if self.path=="/api/desktop":
+                if self.server.desktop is None:return self.answer(403,{"error":"请从当前安装的托盘打开工作台。"})
+                try:result=self.server.desktop(data)
+                except (OSError,RuntimeError):
+                    return self.answer(400,{"error":"快捷方式未更改，请检查同名文件或 Windows 文件夹权限。"})
+                return self.answer(200,result)
             if self.path in ("/api/workspace","/api/read-preview"):
                 import workspace
                 if self.path=="/api/read-preview":
@@ -135,6 +142,7 @@ class Service(ThreadingHTTPServer):
     def __init__(self,folder=HERE/"运行数据",port=PORT):
         self.folder=Path(folder).resolve()
         self.notice=None
+        self.desktop=None
         self.db=Store(folder)
         self.busy=threading.BoundedSemaphore(4)
         self.nonce=secrets.token_urlsafe(32)
@@ -167,6 +175,8 @@ def start(notice=None):
     try:
         srv=Service()
         srv.notice=notice
+        from shortcuts import desktop_request
+        srv.desktop=desktop_request
     except OSError:
         if running(): return None
         raise Problem("本机 18741 端口已被占用，请先关闭占用该端口的程序。")
