@@ -26,7 +26,8 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/library": ("论文库.html","text/html"),"/library.js": ("library.js","text/javascript"),
           "/library.css": ("library.css","text/css"),
           "/workspace": ("workspace.html","text/html"),"/workspace.css": ("workspace.css","text/css"),
-          "/workspace.js": ("workspace.js","text/javascript")}
+          "/workspace.js": ("workspace.js","text/javascript"),
+          "/references.js": ("references.js","text/javascript")}
 
 
 class Handler(BaseHTTPRequestHandler):

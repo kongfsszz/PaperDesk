@@ -72,3 +72,35 @@ dialog::backdrop{background:#0e2d3890}#dialogBody{margin-top:16px}#dialogBody se
  #canvas{height:51vh;min-height:225px}#backups .box,#projectForm{padding:14px}.actions{gap:5px}
  .readerHead{padding:12px}.desk-sub nav{gap:5px}.desk-sub nav button{font-size:13px}
 }
+
+.checkline{display:flex;align-items:center;gap:9px;color:#405c68;margin-bottom:7px}
+.checkline b{font-size:13px;background:#eaf1f4;padding:3px 8px;border-radius:5px}
+.checkline span{font-size:12px;color:#576d75}
+.checkline.risk b{background:#fff1dc;color:#874804}
+.checkline.match b{background:#dcf3ec;color:#00634e}
+.source .reason{font-size:14px;color:#203f4b;margin:7px 0}
+.source mark{background:#ffe6a0;color:#142f3a}
+#referenceDialog{width:min(960px,96vw);max-height:90vh;padding:0}
+#referenceDialog>.row{position:sticky;top:0;padding:14px 22px;background:white;border-bottom:1px solid var(--line);z-index:2}
+#refHeading{max-width:80%}
+#refContent{padding:12px 22px 26px}
+#refStatus:empty,.lookupPreview:empty{display:none}
+#refStatus:not(:empty){padding:10px 12px;background:#f1f6f6;margin-bottom:12px}
+#refContent p{margin:8px 0}
+#refContent button{padding:6px 9px;font-size:13px;white-space:normal}
+#refContent input[type=search],#refContent input[type=file]{width:100%;margin-block:8px}
+#refContent .refAdd{margin:12px 0;background:#eff6f5;padding:6px 12px;border-radius:8px}
+#refContent .refAdd input{width:28%}
+.refAdd select{flex:1;min-width:170px}
+.refItem{padding:16px 0;border-bottom:1px solid var(--line)}
+.refItem:last-child{border-bottom:0}
+.refItem .formatted{font:16px/1.65 Georgia,"Microsoft YaHei UI",sans-serif;color:#153746}
+.refItem summary{color:#00685a;font-size:14px;margin-top:10px;cursor:pointer}
+.refEmpty{padding:25px;text-align:center}
+.editRef{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 18px}
+.editRef label{display:grid;gap:5px;font-size:14px;color:#3a5861}
+.editRef :is(input,select,textarea){width:100%}
+.editRef textarea{min-height:70px;resize:vertical}
+.editRef .wide{grid-column:1/-1}
+.lookupPreview{background:#eff6f5;padding:14px;margin-top:18px}
+@media(max-width:760px){#refContent .refAdd input{width:100%}#refContent{padding:12px}.editRef{grid-template-columns:1fr}.refAdd select{width:100%;max-width:100%}}

@@ -9,6 +9,7 @@ h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;
 <a href="#p3">03 可选连接</a>
 <a href="#p4">04 维护</a>
 <a href="#p5">05 写作</a>
+<a href="#p6">06 引用</a>
 </nav></div></header><main>
 <section id="p1"><small>01　/　安装</small><h1>第一次运行 PaperDesk</h1><p class="sub">PaperDesk 由 AI 完成开发。项目介绍、安装与使用说明也全部由 AI 编写。</p>
 <div class="note"><strong>先准备一个固定目录</strong><p>把收到的 ZIP 完整解压到自己有写入权限的短路径，如 D:\PaperDesk。打开能看到 01、02 两个脚本的文件夹。请勿直接在压缩包里运行。</p></div>
@@ -57,7 +58,7 @@ h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;
 <div class="row"><strong>依赖锁定清单</strong><p>PyMuPDF 1.28.0、requests 2.34.2、certifi 2026.11.20、charset-normalizer 3.5.3、idna 3.22、urllib3 2.8.1。SQLite 和虚拟环境来自 Python 标准库。</p></div>
 <div class="links"><strong>软件包说明</strong><a href="https://pypi.org/project/pymupdf/1.28.0/">PyMuPDF 1.28.0</a><a href="https://pypi.org/project/requests/2.34.2/">Requests 2.34.2</a></div>
 </section>
-<section id="p5"><small>05　/　写作</small><h1>从读论文到为段落找依据</h1><p class="sub">从顶栏进入“论文写作”。笔记、稿件和段落检索都在本机处理，无需登录模型。</p>
+<section id="p5"><small>05　/　写作</small><h1>从读论文到为段落找依据</h1><p class="sub">从顶栏进入“论文写作”。笔记、稿件和自动检索默认在本机处理。可选的联网功能见第 6 页。</p>
 <div class="flow"><span>01　阅读与笔记</span><span>02　我的稿件</span><span>03　核对并关联原句</span></div>
 <h2>记录阅读心得</h2>
 <div class="step"><strong>从论文库点“阅读与笔记”</strong><p>左侧翻看 PDF，右侧写笔记。点“＋ 新建”可为同一页再写一条。选择“整篇心得”可记录总体评价。点击一条按页保存的笔记即可回到对应文件页。</p></div>
@@ -68,5 +69,16 @@ h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;
 <h2>保留独立备份</h2>
 <div class="row"><strong>创建与恢复</strong><p>点“创建完整备份”。换机时把自己保存的 ZIP 放回“本地备份”并刷新列表。点“恢复为新副本”，完成后退出当前工作台，再双击副本中的“启动恢复副本.cmd”。</p></div>
 <div class="warn"><strong>备份含私人内容，未加密</strong><p>含已入库原件、索引、人工复核、笔记和稿件历史。收件箱中未入库的文件、模型设置和密钥需要另行处理。请勿将备份或使用过的目录发给别人。</p></div>
+</section>
+<section id="p6"><small>06　/　引用</small><h1>判断证据并整理参考文献</h1><p class="sub">先看原句与条件，再决定是否将它作为这段话的依据。</p>
+<div class="flow"><span>01　本地推荐</span><span>02　核对论述</span><span>03　按稿件管理引用</span></div>
+<h2>为什么找到这篇文章</h2>
+<div class="step"><strong>先看本地提示</strong><p>在“论文写作”选中稿件并输入一段话。右侧提示仿真假设、结果线索、相反表述或数值差异。即使数字完全相同，也可能研究对象不同。</p></div>
+<div class="step"><strong>按需点击“AI 核查”</strong><p>确认后通过问答模型扩展中英文检索词，再核查候选。高亮部分是模型采用的原文。读判断理由，点“上下文”查看前后文，点“原页与笔记”核对版面。</p></div>
+<div class="step"><strong>点“关联本段”保留证据</strong><p>保存原句、所在文件页和当时的核查意见。正文变化后请重新核对。原文缺少某项证据时，不能据此断定相反结论成立。</p></div>
+<h2>从稿件上方打开“参考文献管理”</h2>
+<div class="row"><strong>整理和补全</strong><p>系统汇总已关联的文献，也可以手动加入。点“编辑 / 补全”，手工填写、读取本地 .bib 或从 Crossref 查询。先对比候选题录，再填入并保存。</p></div>
+<div class="row"><strong>引用和交稿</strong><p>选择 IEEE、APA 或 GB/T 7714 格式草稿，复制条目或导出 BibTeX、文本和 RTF。“核对 .tex / .bib”可检查常见引用键、缺项及 DOI 冲突。</p></div>
+<div class="warn"><strong>联网前请核对发送范围</strong><p>AI 核查会发送所选段落的前 8 句，每句最多 400 字，以及检索到的候选原句和相邻文字。Crossref 仅接收查询用的 DOI 或题名。两项功能都需要点击确认。</p></div>
 </section>
 </main></body></html>

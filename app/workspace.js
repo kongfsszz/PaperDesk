@@ -122,6 +122,11 @@ async function changeEntry(op,data={}){
  if(view!==loadId||item?.id!==changing)return;
  merge(r.entry);
  if(dirty||saving)return;
+ if(op==='attach'||op==='detach'){
+  val('saved','已保存 · '+date(item.updated));
+  if(lastReport)renderMatches(lastReport);
+  return
+ }
  if(op==='trash'||op==='restore')selectItem(rows.find(x=>!!x.deleted===bin)||null);
  else selectItem(r.entry)
 }
@@ -286,17 +291,33 @@ click('quoteWrite',async()=>{
  });
  await select.onchange()
 });
-function sourceBox(h,index){
+function sourceBox(h,index,claim){
  const box=el('div',undefined,'source');
- box.append(el('b',h.title),el('p',[h.venue,h.year,'文件第 '+h.page+' 页',h.tag].filter(Boolean).join(' · ')),el('blockquote',h.quote));
+ const a=h.assessment;
+ if(a){
+  const badge=el('div',undefined,'checkline '+a.tone);
+  const earlier=index!==undefined&&h.claim;
+  badge.append(el('b',a.label),el('span',(earlier?'关联时的':'')+a.mode));box.append(badge);
+  if(earlier){
+   box.append(el('p','核查原句　'+h.claim));
+   if(!$('body').value.includes(h.claim))box.append(el('p','正文已变化，请重新核查。','warning'))
+  }
+ }
+ const quote=el('blockquote',h.quote);
+ if(a?.basis&&h.quote.includes(a.basis)){
+  const i=h.quote.indexOf(a.basis);
+  quote.replaceChildren(h.quote.slice(0,i),el('mark',a.basis),h.quote.slice(i+a.basis.length))
+ }
+ box.append(el('b',h.title),el('p',[h.venue,h.year,'文件第 '+h.page+' 页',h.tag].filter(Boolean).join(' · ')),quote);
+ if(a)box.append(el('p',a.reason,'reason'));
+ if(a?.caution)box.append(el('p',a.caution,'warning'));
  if(h.keys)box.append(el('p','匹配词　'+h.keys.join('、')));
- if(h.missing?.length)box.append(el('p','本句未出现 '+h.missing.join('、')+'，请核对数值与单位。','warning'));
- if(h.units?.length)box.append(el('p','未匹配到相同数值和单位 '+h.units.join('、')+'，请核对原页。','warning'));
  const bar=el('div',undefined,'actions');
  bar.append(button('上下文',async()=>{
   const p=await api({op:'page',rid:h.rid,page:h.page});
   const host=dialog('文件第 '+h.page+' 页 · '+h.title),body=el('div',undefined,'longtext');
-  const i=p.text.indexOf(h.quote);
+   const pos=Number.isInteger(h.offset)?Array.from(p.text).slice(0,h.offset).join('').length:0;
+   const i=p.text.startsWith(h.quote,pos)?pos:p.text.indexOf(h.quote);
   if(i<0)body.textContent='原页已变化，请打开原件核对。';
   else{body.append(p.text.slice(0,i),el('mark',h.quote),p.text.slice(i+h.quote.length))}
   host.append(body);body.querySelector('mark')?.scrollIntoView({block:'center'})
@@ -305,7 +326,7 @@ function sourceBox(h,index){
  bar.append(link);
  if(index===undefined){
   const attached=item?.refs.some(x=>x.rid===h.rid&&x.page===h.page&&x.quote===h.quote);
-  const add=button(attached?'已关联':'关联本段',()=>changeEntry('attach',{source:h}),'primary');
+  const add=button(attached?'已关联':'关联本段',()=>changeEntry('attach',{source:{...h,claim}}),'primary');
   add.disabled=!!attached;bar.append(add)
  }else if(writable()){
   bar.append(button('取消关联',()=>changeEntry('detach',{index}),'plain'))
@@ -316,7 +337,9 @@ function drawRefs(){
  const linked=$('linked');linked.replaceChildren();
  if(item)for(const [i,h] of item.refs.entries())linked.append(sourceBox(h,i))
 }
+let lastReport=null;
 function schedule(){
+ lastReport=null;
  clearTimeout(findTimer);serial++;$('matches').replaceChildren();val('matchInfo','');
  if(mode!=='write'||!writable()||!project)return;
  if(!$('body').value.trim()){val('matchInfo','写下需要查证的文字后，候选原句和页码会出现在这里。');return}
@@ -325,26 +348,46 @@ function schedule(){
   findTimer=setTimeout(run(search),1100)
  }
 }
-async function search(){
+async function search(ai=false){
  clearTimeout(findTimer);
  const text=$('body').value.trim(),seq=++serial;
  if(!text){$('body').focus();return}
- val('matchInfo','正在本机索引中查找…');$('matches').replaceChildren();
  try{
-  const v=await api({op:'match',text});
+  const payload={op:'match',text};
+  if(ai===true){
+   const config=await api({op:'review-model'});
+   if(seq!==serial)return;
+   if(!confirm('使用 '+config.model+' 核查本段？\n将发送本段前 8 句（每句最多 400 字），以及本机检索到的候选原句与相邻文字。最多请求两次，可能消耗额度。不会发送整篇稿件或 PDF。')){
+    if(lastReport)renderMatches(lastReport);else await search();
+    return
+   }
+   Object.assign(payload,{op:'review-claims',revision:config.revision,confirm:true});
+   $('aiMatch').disabled=true;
+   val('matchInfo','正在扩展检索词并逐句核对证据…')
+  }else val('matchInfo','正在本机索引中查找…');
+  const v=await api(payload);
   if(seq!==serial)return;
+  renderMatches(v)
+ }catch(e){
+  if(seq!==serial)return;
+  if(ai===true&&!lastReport)await search();
+  if(text===$('body').value.trim())val('matchInfo',e.message)
+ }finally{if(ai===true)$('aiMatch').disabled=false}
+}
+function renderMatches(v){
+  lastReport=v;
+  $('matches').replaceChildren();
   const total=v.claims.reduce((s,c)=>s+c.hits.length,0);
-  val('matchInfo',total+' 条候选 · '+v.claims.length+' 句'+(v.partial?'。仅处理前 8 句，每句最多 400 字。':''));
+  val('matchInfo',total+' 条候选 · '+v.claims.length+' 句'+(v.ai?' · AI 已核查 '+v.checked+' 条，仍需人工核对':' · 本地提示')+(v.partial?'。仅处理前 8 句，每句最多 400 字。':''));
   for(const claim of v.claims){
    const section=el('section');
    section.append(el('h3',claim.claim));
    if(!claim.hits.length)section.append(el('p','未找到匹配依据。可以换用更具体的关键词，或补充英文术语。'));
-   for(const h of claim.hits)section.append(sourceBox(h));
+   for(const h of claim.hits)section.append(sourceBox(h,undefined,claim.claim));
    $('matches').append(section)
   }
- }catch(e){if(seq===serial)val('matchInfo',e.message)}
 }
-click('match',search);$('auto').onchange=schedule;
+click('match',()=>search());click('aiMatch',()=>search(true));$('auto').onchange=schedule;
 click('pickQuote',async()=>{await flush();await openView('notes',{})});
 async function exportText(){
  await flush();

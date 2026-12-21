@@ -55,6 +55,10 @@ def database(state):
               CREATE TABLE IF NOT EXISTS history(
                 entry INTEGER NOT NULL REFERENCES entries(id), rev INTEGER NOT NULL, snapshot TEXT NOT NULL,
                 PRIMARY KEY(entry,rev));
+              CREATE TABLE IF NOT EXISTS project_refs(
+                project INTEGER NOT NULL REFERENCES projects(id), rid INTEGER NOT NULL, digest TEXT NOT NULL,
+                pinned INTEGER NOT NULL DEFAULT 0, fields TEXT NOT NULL DEFAULT '{}',
+                rev INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(project,rid));
             """)
             db.execute("BEGIN IMMEDIATE")
             yield db
@@ -125,8 +129,23 @@ def evidence(state,data):
         require(not data.get('quote') or isinstance(data['quote'],str) and quote==data['quote'].strip(),
                 '引文已更新，请重新检索。')
         d=h['paper']
-        return dict(rid=rid,page=n,quote=quote,title=d['title'],doi=d['doi'],year=d['year'],
+        return dict(rid=rid,page=n,quote=quote,offset=h['offset'] if sid else h['text'].index(quote),
+                    title=d['title'],doi=d['doi'],year=d['year'],
                     venue=d['venue'],digest=doc['digest'])
+
+
+def saved_opinion(source,selection,body):
+    """Keep the reason separate from the literal quotation, scoped to the reviewed statement."""
+    info=selection.get('assessment')
+    if not info or not selection.get('claim'):return
+    require(isinstance(info,dict))
+    claim=clean(selection['claim'],400).strip()
+    require(claim and claim in body,'段落已修改，请重新检索。')
+    basis=clean(info.get('basis',''),500)
+    require(not basis or basis in source['quote'],'核查依据已经改变，请重新检索。')
+    require(info.get('tone') in ('risk','match','neutral') and info.get('mode') in ('本地提示','AI 建议'))
+    source.update(claim=claim,assessment=dict(mode=info['mode'],tone=info['tone'],basis=basis,
+        reason=clean(info['reason'],650),label=clean(info['label'],24),caution=clean(info.get('caution',''),650)))
 
 
 def project(db,pid,edit=False):
@@ -206,7 +225,8 @@ def edit_entry(db,state,d,op):
             refs=json.loads(old['refs'])
             if op=='attach':
                 source=evidence(state,d['source'])
-                require(source not in refs,'已关联这条原句。')
+                saved_opinion(source,d['source'],old['body'])
+                require(not any(all(r[k]==source[k] for k in ('rid','page','quote')) for r in refs),'已关联这条原句。')
                 require(len(refs)<40,'每个片段最多关联 40 条证据。')
                 refs.append(source)
             else:
@@ -222,6 +242,16 @@ def edit_entry(db,state,d,op):
 
 def dispatch(state,d):
     op=d.get('op')
+    if op=='review-model':
+        from research import route_info
+        info=route_info(state)
+        return dict(model=info['ask'],revision=info['revision'])
+    if op=='review-claims':
+        from claim_review import review
+        return review(state,d)
+    if op in ('references','ref-add','ref-remove','ref-edit','ref-lookup'):
+        from citations import handle
+        return handle(state,d)
     if op in ('catalog','match'):
         from research import refresh
         refresh(state)

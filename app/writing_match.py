@@ -16,7 +16,8 @@ ALIASES=(('阅读时间','阅读用时','reading time','reading duration'),('阅
 TIME_UNITS={'秒':'s','seconds':'s','second':'s','毫秒':'ms','milliseconds':'ms','millisecond':'ms',
             '微秒':'μs','microseconds':'μs','microsecond':'μs','us':'μs','纳秒':'ns','nanoseconds':'ns',
             '分钟':'min','minutes':'min','minute':'min','小时':'h','hours':'h','hour':'h'}
-UNIT=re.compile(r'\s*(milliseconds?|microseconds?|nanoseconds?|seconds?|minutes?|hours?|min|[mμun]?s|h|%|毫秒|微秒|纳秒|分钟|小时|秒)(?![a-z])')
+TIME_UNITS.update({'percent':'%','per cent':'%','nanosecond':'ns','msec':'ms','sec':'s'})
+UNIT=re.compile(r'\s*(milliseconds?|microseconds?|nanoseconds?|seconds?|minutes?|hours?|min|msec|sec|[mμun]?s|h|percent|per cent|%|毫秒|微秒|纳秒|分钟|小时|秒)(?![a-z])')
 
 
 def quantities(text):
@@ -58,8 +59,8 @@ def concepts(claim):
     return dict(entries)
 
 
-def candidates(db,claim):
-    groups=concepts(claim)
+def candidates(db,claim,terms_hint=''):
+    groups=concepts(terms_hint or claim)
     terms=list(dict.fromkeys(t for g in groups.values() for t in g if t))[:85]
     if not terms:return []
     query=' OR '.join('"'+t+'"' for t in terms)
@@ -92,12 +93,14 @@ def candidates(db,claim):
             continue
         if page['quote']!=r['quote']:continue
         paper=hit['paper']
-        out.append(dict(rid=r['rid'],page=r['page'],sid=r['sid'],quote=r['quote'],
+        out.append(dict(rid=r['rid'],page=r['page'],sid=r['sid'],quote=r['quote'],offset=page['offset'],
                         title=paper['title'],venue=paper['venue'],year=paper['year'],doi=paper['doi'],
                         tag=hit['tag'],keys=keys[:6],missing=sorted(missing)[:6],
                         units=[v+' '+u for v,u in sorted(quantities(claim)-quantities(r['quote'])) if v not in missing][:6]))
         seen.add(r['identity'])
         if len(out)>=3:break
+    from claim_review import assess
+    for h in out:h['assessment']=assess(claim,h)
     return out
 
 

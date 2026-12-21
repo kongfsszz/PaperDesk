@@ -175,7 +175,7 @@ def install_reader(dest):
     trusted={name for name,_ in ASSETS.values()}
     trusted.update("""archive bibliography caj_reader codex_link duplicate_review knowledge library_view model_center
                   paper_ai paper_review paper_tray paperdesk_mcp providers reading_extract research research_index
-                  retrieval source_probe topic_rules workspace writing_match snapshots""".split())
+                  retrieval source_probe topic_rules workspace writing_match claim_review citations snapshots""".split())
     trusted.update(['待确认核对.html','模型设置.html','研究工作台.html','论文写作.html','library_examples.js'])
     if (HERE/'source_links.py').is_file():trusted.add('source_links.py')
     for name in trusted:

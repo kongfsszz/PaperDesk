@@ -3,18 +3,18 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>论文写作 · 科研工作台</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="navigation.css">
-<script src="navigation.js" defer></script><script src="workspace.js" defer></script>
+<script src="navigation.js" defer></script><script src="workspace.js" defer></script><script src="references.js" defer></script>
 </head><body><header id="desk-header" data-view="writing"></header>
 <div class="desk-secondary"><div class="desk-sub"><nav aria-label="论文写作分栏">
 <button id="tabWrite">我的稿件</button><button id="tabNotes">阅读笔记</button><button id="tabBackup">备份与恢复</button>
-</nav><span class="local">仅保存在本机</span></div></div>
+</nav><span class="local">本机保存 · 联网前确认</span></div></div>
 <main>
 <div id="error" role="alert" hidden></div>
 <div id="loading" role="status">正在读取本机资料…</div>
 <section id="write" hidden>
 <div class="heading"><h1>论文写作</h1><div class="actions"><button id="newProject" class="primary">＋ 新建稿件</button></div></div>
 <div id="projectRow" class="toolbar" hidden>
-<label>当前稿件 <select id="projects"></select></label><button id="rename">改名</button><button id="archive">归档稿件</button><button id="export">导出 Markdown</button>
+<label>当前稿件 <select id="projects"></select></label><button id="rename">改名</button><button id="archive">归档稿件</button><button id="openRefs" class="primary">参考文献管理</button><button id="export">导出 Markdown</button>
 </div>
 <form id="projectForm" class="box" hidden>
 <h2 id="formTitle">新建稿件</h2><p>每篇稿件有独立的灵感、句子、段落和参考证据。</p>
@@ -54,8 +54,8 @@
 </section>
 <aside id="evidence" class="box">
 <div class="row"><h2>为段落找文献</h2><label><input id="auto" type="checkbox" checked> 自动检索</label></div>
-<p>在本地按句检索已归档论文。候选原句需逐条核对。</p>
-<div class="actions"><button id="match">查找参考文献</button><button id="pickQuote" class="plain">从论文摘录</button></div>
+<p>输入时只查本地。AI 核查可扩展中英文检索词，逐句说明支持程度。</p>
+<div class="actions"><button id="match">查找参考文献</button><button id="aiMatch" class="primary">AI 核查</button><button id="pickQuote" class="plain">从论文摘录</button></div>
 <div id="matchInfo" role="status"></div><div id="matches"></div></aside>
 </div>
 <section id="backups" hidden>
@@ -71,5 +71,6 @@
 <p>恢复会创建可单独启动的新副本，保留当前资料。副本使用这台电脑上的 Python 环境，首次打开默认使用本地规则。</p>
 <div id="archives" class="box"></div></section>
 </main>
+<dialog id="referenceDialog" aria-labelledby="refHeading"><div class="row"><h2 id="refHeading">参考文献管理</h2><button id="closeRefs">关闭</button></div><div id="refContent"></div></dialog>
 <dialog id="dialog"><div class="row"><h2 id="dialogTitle"></h2><button id="close">关闭</button></div><div id="dialogBody"></div></dialog>
 </body></html>
