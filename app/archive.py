@@ -354,7 +354,7 @@ def main():
             msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
         except OSError:
             print('已启动一个归档进程。')
-            if opts.open: webbrowser.open((HERE/'论文库.html').as_uri())
+            if opts.open: webbrowser.open((HERE/'首页.html').as_uri())
             return
         if not (opts.init or opts.once):
             (HERE/'运行数据'/'停止监测.flag').unlink(missing_ok=True)
@@ -377,7 +377,7 @@ def main():
                 except Exception:
                     print('模型设置未启动。归档照常运行，可单独运行“02_启动工作台.cmd”查看原因。',flush=True)
             print('只监测',a.inbox,'\n右键任务栏托盘图标退出，或运行“停止归档.cmd”。',flush=True)
-            if opts.open: webbrowser.open((HERE/'论文库.html').as_uri())
+            if opts.open: webbrowser.open((HERE/'首页.html').as_uri())
             while True:
                 if (a.state/'停止监测.flag').exists():
                     print('停止监测。')

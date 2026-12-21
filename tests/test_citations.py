@@ -8,7 +8,6 @@ from unittest.mock import patch,Mock
 from archive import Archive
 from providers import Problem
 from test_review import seed
-import snapshots
 import workspace
 import citations
 from claim_review import assess,merge
@@ -106,7 +105,7 @@ class ReferenceTests(unittest.TestCase):
         self.ref('restore',id=entry['id'],rev=3)
         self.assertEqual(self.items()[0]['links'][0]['quote'],'42 ms')
 
-    def test_format_edit_conflict_and_restore(self):
+    def test_format_edit_conflict_and_archive(self):
         self.ref('ref-add',rid=1)
         f=dict(self.items()[0]['fields'],authors='Li, Min; Page, Alex',title='Study & 5%: {test}',doi='10.9999/fixture',
                year='2024',volume='3',issue='8',pages='9-12',venue='Example Journal')
@@ -123,11 +122,6 @@ class ReferenceTests(unittest.TestCase):
         with self.assertRaises(Problem):self.ref('ref-edit',rid=2,rev=1,fields=f)
         self.ref('ref-edit',rid=2,rev=1,fields=dict(f,key='another'))
         self.assertIn('重复 DOI',self.items()[0]['warnings'])
-        z=snapshots.create(self.state)
-        dest=snapshots.restore(self.state,z)
-        for path in ('citations.py','references.js','claim_review.py'):
-            self.assertTrue((dest/path).is_file())
-        self.state=dest/'运行数据'
         self.assertEqual(self.items()[0]['fields'],f)
         self.ref('archive',archived=True)
         with self.assertRaises(Problem):self.ref('ref-remove',rid=1,rev=2)

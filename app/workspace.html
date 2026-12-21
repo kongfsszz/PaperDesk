@@ -6,7 +6,7 @@
 <script src="navigation.js" defer></script><script src="workspace.js" defer></script><script src="references.js" defer></script>
 </head><body><header id="desk-header" data-view="writing"></header>
 <div class="desk-secondary"><div class="desk-sub"><nav aria-label="论文写作分栏">
-<button id="tabWrite">我的稿件</button><button id="tabNotes">阅读笔记</button><button id="tabBackup">备份与恢复</button>
+<button id="tabWrite">我的稿件</button><button id="tabNotes">阅读笔记</button>
 </nav><span class="local">本机保存 · 联网前确认</span></div></div>
 <main>
 <div id="error" role="alert" hidden></div>
@@ -58,18 +58,6 @@
 <div class="actions"><button id="match">查找参考文献</button><button id="aiMatch" class="primary">AI 核查</button><button id="pickQuote" class="plain">从论文摘录</button></div>
 <div id="matchInfo" role="status"></div><div id="matches"></div></aside>
 </div>
-<section id="backups" hidden>
-<div class="heading"><h1>备份与恢复</h1><button id="backupNow" class="primary">创建完整备份</button></div>
-<div class="box backupIntro">
-<h2>本地完整备份</h2>
-<p>包括已入库的论文原件、重复副本、论文回收站、题录与检索索引、人工复核、阅读笔记、稿件和证据关联。未入库的收件箱文件、登录凭据、API 密钥和模型配置不包含在内。</p>
-<p>备份是未加密的私人 ZIP。建议定期复制到另一块受保护的磁盘。恢复时将备份放回下方目录并刷新列表。</p>
-<div class="actions"><button id="openBackups">打开备份目录</button><span class="muted" id="backupLocation"></span></div>
-</div>
-<div id="progress" class="box" role="status" hidden><span id="job"></span><progress id="meter" max="100"></progress><button id="showRestored" hidden>打开恢复副本</button></div>
-<div class="row"><h2>备份记录</h2><div class="actions"><button id="openRestores">恢复副本目录</button><button id="refreshBackups">刷新列表</button></div></div>
-<p>恢复会创建可单独启动的新副本，保留当前资料。副本使用这台电脑上的 Python 环境，首次打开默认使用本地规则。</p>
-<div id="archives" class="box"></div></section>
 </main>
 <dialog id="referenceDialog" aria-labelledby="refHeading"><div class="row"><h2 id="refHeading">参考文献管理</h2><button id="closeRefs">关闭</button></div><div id="refContent"></div></dialog>
 <dialog id="dialog"><div class="row"><h2 id="dialogTitle"></h2><button id="close">关闭</button></div><div id="dialogBody"></div></dialog>

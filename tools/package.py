@@ -10,15 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
 NAME = "PaperDesk-Windows-x64.zip"
 GUIDE = "PaperDesk-Guide-zh-CN.pdf"
-APP = """archive.py bibliography.py caj_reader.py codex_link.py desktop.py duplicate_review.py
+APP = """archive.py bibliography.py caj_reader.py codex_link.py desktop.py shortcuts.py duplicate_review.py
 knowledge.py library_view.py model_center.py paper_ai.py paper_review.py paper_tray.py paperdesk_mcp.py
 providers.py reading_extract.py research.py research_index.py retrieval.py source_probe.py topic_rules.py
 library.css library.js library_examples.js navigation.css navigation.js research.css research.html research.js
-review.css review.html review.js settings.html ui.css ui.js 待确认核对.html 模型设置.html 研究工作台.html 论文库.html 论文写作.html
-workspace.py workspace.html workspace.js workspace.css writing_match.py claim_review.py citations.py references.js snapshots.py"""
+review.css review.html review.js settings.html ui.css ui.js 待确认核对.html 模型设置.html 研究工作台.html 首页.html 论文库.html 论文写作.html
+workspace.py workspace.html workspace.js workspace.css writing_match.py claim_review.py citations.py references.js"""
 FILES = [
     "00_安装与使用说明.html", "00_安装与使用说明.pdf", "01_安装环境.cmd", "02_启动工作台.cmd",
-    "03_停止工作台.cmd", "04_连接Codex.cmd", "requirements.txt", "README.md", "CHANGELOG.md",
+    "03_停止工作台.cmd", "04_连接Codex.cmd", "05_桌面与自启.cmd", "requirements.txt", "README.md", "CHANGELOG.md",
     "docs/parameters.png", "docs/maintenance.md", "docs/workspace.md",
     *("app/" + n for n in APP.split()),
     *("app/托盘图标/" + n + ".ico" for n in ("watch", "busy", "warning", "stop")),

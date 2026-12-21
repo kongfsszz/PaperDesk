@@ -66,6 +66,7 @@ def install():
     if not (DATA/'研究证据.sqlite3').is_file():
         run_py('-c','from research_index import build; build()')
     print('\n安装完成。请双击 02_启动工作台.cmd。首次安装默认用本地规则。')
+    print('如需桌面图标或登录自启，双击 05_桌面与自启.cmd。')
 
 
 def verify():
@@ -104,7 +105,7 @@ def ready():
         return False
 
 
-def start():
+def start(open_home=True):
     installed()
     if not (DATA/'目录.sqlite3').is_file():
         raise RuntimeError('初始化没有完成，请重新运行 01_安装环境.cmd。')
@@ -122,7 +123,12 @@ def start():
             if proc.poll() is not None:raise RuntimeError('工作台启动失败，请查看 app\\运行数据\\启动日志.txt。')
         else:
             raise RuntimeError('启动时间较长。请查看托盘状态，或打开 app\\运行数据\\启动日志.txt。')
-    os.startfile(str(APP/'论文库.html'))
+    if open_home:os.startfile(str(APP/'首页.html'))
+
+
+def shortcuts():
+    from shortcuts import configure
+    configure(APP,PY.with_name('pythonw.exe'))
 
 
 def stop():
@@ -160,10 +166,21 @@ def codex():
 
 if __name__=='__main__':
     os.chdir(APP)
-    actions={'install':install,'start':start,'check':verify,'stop':stop,'codex':codex}
+    actions={'install':install,'start':start,'check':verify,'stop':stop,'codex':codex,
+             'background':lambda:start(open_home=False),'shortcuts':shortcuts}
     try:
         actions[sys.argv[1]]()
     except (Exception,KeyboardInterrupt) as exc:
-        print('\n操作未完成。',str(exc) if not isinstance(exc,subprocess.CalledProcessError) else '请查看上方报错并重新运行此步骤。')
+        message=str(exc) if not isinstance(exc,subprocess.CalledProcessError) else '请查看上方报错并重新运行此步骤。'
+        if sys.executable.lower().endswith('pythonw.exe'):
+            if sys.argv[1:2]==['background']:
+                if DATA.is_dir():
+                    with (DATA/'启动日志.txt').open('a',encoding='utf-8') as output:
+                        print(time.strftime('%Y-%m-%d %H:%M:%S'),'登录自启失败。',message,file=output)
+            else:
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None,message,'PaperDesk',0x30)
+            sys.exit(1)
+        print('\n操作未完成。',message)
         print('请参阅 00_安装与使用说明.pdf 中的常见问题。')
         sys.exit(1)

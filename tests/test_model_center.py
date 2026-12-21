@@ -138,7 +138,14 @@ class TestCenter(unittest.TestCase):
                 self.assertEqual(s.post(origin+route,json={'op':'list'}).status_code,403)
             s.headers.update({'Origin':origin,'X-Paperdesk':server.nonce})
             self.assertEqual(s.post(origin+'/api/workspace',json={'op':'catalog'}).json()['papers'],[])
-            self.assertEqual(s.post(origin+'/api/backups',json={'op':'list'}).json()['items'],[])
+            for op in ('list','create','restore'):
+                self.assertEqual(s.post(origin+'/api/backups',json={'op':op}).status_code,404)
+            self.assertFalse((root/'本地备份').exists())
+            home=s.get(origin+'/library').text
+            self.assertIn('id="homePanel"',home)
+            self.assertIn('id="libraryMain"',home)
+            self.assertNotIn('backupEntry',home)
+            self.assertNotIn('tabBackup',s.get(origin+'/workspace').text)
             self.assertEqual(len(call('catalog').json()['rows']),3)
             self.assertTrue(call('pages',volume=0).json()['pages'])
             self.assertEqual(call('pages',volume='../').status_code,400)

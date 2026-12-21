@@ -23,17 +23,21 @@ html{scroll-padding-top:calc(var(--desk-height) + 12px)}
  #desk-header .desk-nav{gap:3px}#desk-header .desk-link{font-size:13px;padding:0 5px}
  #desk-header .desk-brand{font-size:16px;gap:6px}
 }
-@media(max-width:865px){
- :root{--desk-height:104px}
- #desk-header .desk-inner{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,1fr);gap:0;width:98%}
+@media(max-width:950px){
+ :root{--desk-height:82px}
+ #desk-header .desk-inner{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,1fr);gap:0;width:98%}
  #desk-header .desk-nav{display:contents}
  #desk-header .desk-brand{justify-content:center;font-size:14px}
  #desk-header .desk-link{padding:0 2px;font-size:14px}
  .desk-brand svg{width:21px;height:21px}
  .desk-sub nav{gap:12px}
 }
-@media(max-width:540px){
- #desk-header .desk-brand{font-size:0;gap:0}#desk-header .desk-brand svg{width:25px;height:25px}
+@media(max-width:640px){
+ :root{--desk-height:114px}
+ #desk-header .desk-inner{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,1fr)}
+ #desk-header .desk-brand,#desk-header .desk-folder{grid-column:span 2}
+
+ #desk-header .desk-brand{font-size:14px;gap:6px}#desk-header .desk-brand svg{width:25px;height:25px}
  #desk-header .desk-link{font-size:13px}
  .desk-sub .host{display:none}.desk-sub nav{width:100%;justify-content:space-around;gap:4px}
 }

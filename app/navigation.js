@@ -16,7 +16,8 @@ const Desk=(()=>{
   }
  }
  const sections={
-  library:['论文库首页','./论文库.html','/library'],
+  home:['首页','./首页.html','/library#home'],
+  library:['论文库','./论文库.html','/library'],
   review:['核对与查重','./待确认核对.html','/review'],
   settings:['模型设置','./模型设置.html','/'],
   find:['跨论文检索','./研究工作台.html','/research'],
@@ -50,7 +51,7 @@ const Desk=(()=>{
   library({op:'folder',key}).catch(e=>alert(e.message||'无法打开目录，请检查本机服务。'))
  }
  const wrap=make('div','desk-inner'),logo=make('a','desk-brand','科研工作台'),nav=make('nav','desk-nav');
- logo.href=url('library');logo.title='返回论文库首页';
+ logo.href=url('home');logo.title='返回首页';
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const path=document.createElementNS(svg.namespaceURI,'path');
  svg.setAttribute('viewBox','0 0 32 32');svg.setAttribute('aria-hidden','true');

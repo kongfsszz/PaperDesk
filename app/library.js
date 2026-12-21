@@ -68,7 +68,6 @@ async function pageSearch(){
 let sample=false,tab='全部',src=[],count=0,stamp='',path='',revision;
 $('archiveSettings').href=Desk.url('settings');$('reviewList').href=Desk.url('review');
 $('codexEntry').href=Desk.url('settings')+'#tab=connect';
-$('backupEntry').href=Desk.url('writing')+'#backup';
 if(!Desk.file){
  for(const key of ['inbox','duplicates']){
   const a=$(key+'Folder'),b=make('button',a.textContent,a.className||'original-link');
@@ -79,6 +78,7 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(path);$('cop
 let toastSeen=0,toastClock;
 function updateHealth(){
  const h=window.libraryHealth,ok=h?.active && Date.now()/1000-h.when<(h.inference?355:20);
+ if(home)homeHealth(h,ok);
  $('archiveHint').textContent=!ok?'监测未运行时，新下载文件会保留在收件箱。':h.archiveMode==='rules'?'仅本地规则 · 保留原题和摘要，不调用模型。分类不明确时可手动核对。':h.archiveMode==='model'?'模型归档 · 使用题名和摘要片段生成中文题名、分类与概述。':'请检查模型与归档设置。';
  const t=h?.notice;if(ok&&t?.when>toastSeen&&Date.now()/1000-t.when<20){
   toastSeen=t.when;clearTimeout(toastClock);const tip=$('archiveToast');tip.textContent=t.title+'\n'+t.text;tip.hidden=false;
@@ -236,7 +236,8 @@ async function catalog(){
  revision=window.libraryHealth?.revision;
  if(next!==stamp){
   const first=!stamp;stamp=next;src=window.libraryRows||[];
-  if(first&&history.state?.fields)await restoreLibrary();
+  if(home)homePapers();
+  else if(first&&history.state?.fields)await restoreLibrary();
   else if(!sample)setup()
  }
 }
@@ -246,8 +247,111 @@ async function restoreLibrary(){
  await viewExamples(saved.sample);
  setup(saved)
 }
-Desk.listen(()=>restoreLibrary().catch(report));
+
+// The home and the library share the same local catalog and browser history.
+let home=false,projectRequest=0;
+const homeIcons={
+ paper:'M6 2.5h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1ZM14 3v5h4M9 12h6m-6 4h5',
+ draft:'m14 5 4.5 4.5M4 20l4.6-1 12-12a1.8 1.8 0 0 0 0-2.5l-1.1-1.1a1.8 1.8 0 0 0-2.5 0l-12 12Z',
+ arrow:'m9 6 6 6-6 6'
+};
+function homeIcon(key){
+ const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),path=document.createElementNS(ns,'path');
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');
+ path.setAttribute('d',homeIcons[key]);svg.append(path);return svg
+}
+function homeItem(kind,title,detail,href,tail=''){
+ const a=make('a',undefined,'home-item'),copy=make('div');a.href=href;
+ const heading=make('strong',title);heading.title=title;copy.append(heading);
+ if(detail)copy.append(make('span',detail));
+ a.append(homeIcon(kind),copy);
+ if(tail)a.append(make('time',tail));
+ a.append(homeIcon('arrow'));return a
+}
+function homeHealth(h,ok){
+ const live=$('homeLive');
+ live.classList.toggle('watching',!!ok);
+ live.textContent=ok?(h.inference?'模型正在分析论文':h.waiting?'正在监测 · '+h.waiting+' 份待处理':'正在监测'):'监测未运行';
+ const errors=h?.errors?.length||0;
+ $('homeProblems').hidden=!errors;
+ $('homeErrors').textContent=errors+' 份'
+}
+function homePapers(){
+ const papers=src.filter(r=>r.status==='已归档').sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
+ const count=src.filter(r=>r.status==='待确认').length;
+ const pages=papers.reduce((n,p)=>n+(Number(p.indexedPages)||0),0);
+ $('homeStat').textContent='已归档 '+papers.length.toLocaleString('zh-CN')+' 篇文献　·　'+pages.toLocaleString('zh-CN')+' 页可检索正文';
+ $('homeCount').textContent=count+' 篇';$('homeCount').classList.toggle('attention',count>0);
+ const list=$('homePapers');list.replaceChildren();
+ for(const r of papers.slice(0,6)){
+  const title=r.zh||r.title||r.original||'未命名文献';
+  const detail=[r.venue,r.year,r.topic].filter(Boolean).join('  ·  ');
+  const url=Desk.url('writing')+'#notes&rid='+r.id;
+  list.append(homeItem('paper',title,detail,url,r.date||''))
+ }
+ if(!papers.length)list.append(make('p','还没有已归档文献。将论文放入收件箱，完成归档后就会显示在这里。','home-empty'));
+ $('homeIssue').hidden=true
+}
+async function homeProjects(){
+ const host=$('homeProjects'),request=++projectRequest;
+ if(Desk.file){
+  host.replaceChildren(make('p','离线查看中。启动归档助手后，从首页进入在写稿件。','home-empty'));
+  return
+ }
+ try{
+  const r=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':Desk.ticket},body:JSON.stringify({op:'catalog'}),cache:'no-store'});
+  if(!r.ok)throw Error();
+  const projects=(await r.json()).projects.filter(p=>!p.archived);
+  if(request!==projectRequest||!home)return;
+  host.replaceChildren();
+  for(const p of projects.slice(0,4)){
+   const updated=new Date(p.updated).toLocaleDateString('zh-CN',{month:'long',day:'numeric'});
+   host.append(homeItem('draft',p.title,p.total+' 条素材  ·  '+updated+'更新',Desk.url('writing')+'#project='+p.id))
+  }
+  if(!projects.length)host.append(make('p','还没有在写的稿件。','home-empty'),internal('新建稿件','writing'))
+ }catch{
+  if(request===projectRequest)host.replaceChildren(make('p','暂时无法读取稿件，请从论文写作页重试。','home-empty'))
+ }
+}
+function homeMode(on){
+ home=on;
+ document.documentElement.classList.toggle('home-dark',home);
+ $('homePanel').hidden=!home;$('libraryMain').hidden=home;
+ document.title=(home?'首页':'个人文献知识库')+' · 科研工作台';
+ Desk.active(home?'home':'library');
+ if(home){
+  if(stamp)homePapers();
+  homeProjects()
+ }
+}
+$('homeAll').href=$('homeProblems').href=Desk.url('library');
+$('homeWriting').href=Desk.url('writing');$('homeReview').href=Desk.url('review');
+if(!Desk.file){
+ const box=$('homeInbox');box.removeAttribute('target');box.href=Desk.url('library');
+ box.onclick=e=>{e.preventDefault();Desk.folder('inbox')}
+}
+$('homeScope').onchange=()=>{
+ $('homeQuery').placeholder=$('homeScope').value==='pages'?'查找原文中的词句和文件页码':'搜索题名、摘要、关键词或 DOI'
+};
+$('homeSearch').onsubmit=e=>{
+ e.preventDefault();
+ const q=$('homeQuery').value.trim();if(!q){$('homeQuery').focus();return}
+ const saved={tab:'全部',sample:false,fields:{query:q},fulltext:$('homeScope').value==='pages'};
+ history.pushState(saved,'',Desk.url('library'));
+ openLibrary(new URLSearchParams()).catch(report)
+};
+async function openLibrary(params){
+ const changed=home!==params.has('home');
+ if(changed){clearPages();homeMode(!home);window.scrollTo(0,0)}
+ if(home){updateHealth();return}
+ if(history.state?.fields)await restoreLibrary();
+ else if(changed){await viewExamples(false);reset()}
+}
+Desk.listen(params=>openLibrary(params).catch(report));
+homeMode(Desk.initial.has('home'));
+
 function report(e){
+ if(home){$('homeIssue').hidden=false;$('homeIssue').textContent=e.message||'请重新打开工作台。';$('homeLive').textContent='连接不可用';$('homeStat').textContent='论文库暂时不可用'}
  $('live').textContent='○ 连接不可用';
  $('errors').hidden=false;$('errors').textContent=e.message||'无法读取本机论文库。'
 }
@@ -264,4 +368,4 @@ async function refresh(first=false){
 }
 refresh(true);
 setInterval(()=>{if(!document.hidden)refresh()},3200);
-window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+window.addEventListener('pageshow',e=>{if(e.persisted){refresh();if(home)homeProjects()}});

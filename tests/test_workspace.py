@@ -1,14 +1,11 @@
-"""Notes, evidence, projects and snapshot round trips with disposable, synthetic papers."""
-import json
+"""Notes, evidence and projects with disposable, synthetic papers."""
 from pathlib import Path
 import tempfile
 import unittest
-import zipfile
 
 from archive import Archive
 from providers import Problem
 import research
-import snapshots
 from test_review import seed
 import workspace
 
@@ -41,7 +38,8 @@ class WorkspaceTests(unittest.TestCase):
             pid=self.op('create',title='第一篇')['project']
             self.op('save',project=pid,body='从零开始')
             self.assertEqual(self.op('match',text='New reading study')['claims'][0]['hits'],[])
-            self.assertEqual(snapshots.check(snapshots.create(self.state))['fragments'],1)
+            self.assertEqual(len(self.op('entries',project=pid)['entries']),1)
+            self.assertFalse((app.state.parent/'本地备份').exists())
         finally:
             app.db.close()
 
@@ -99,53 +97,3 @@ class WorkspaceTests(unittest.TestCase):
         key['rev']=3
         (self.root/'论文库/example-1.pdf').write_bytes(b'changed')
         with self.assertRaises(ValueError):self.op('attach',source=source,**key)
-
-    def test_full_preservation(self):
-        m=research.dispatch(dict(op='values',rid=1,unit='ms'),self.state)['hits'][0]['measures'][0]
-        research.dispatch(dict(op='review',mid=m['mid'],key=m['key'],verdict='已核',note='fixture'),self.state)
-        pid=self.op('create',title='文稿')['project']
-        k=self.op('save',project=pid,body='想法')['entry']
-        self.op('attach',project=pid,id=k['id'],rev=1,source=dict(rid=1,page=1,quote='42 ms'))
-        self.op('save',rid=1,page=1,body='笔记')
-        (self.state/'private.txt').write_text('fixture-secret',encoding='utf-8')
-        path=snapshots.create(self.state)
-        meta=snapshots.check(path)
-        self.assertEqual([meta[x] for x in ('papers','projects','fragments','notes','reviews')],[3,1,1,1,1])
-        self.assertNotIn('运行数据/private.txt',meta['files'])
-        self.op('save',rid=1,page=0,body='备份后新增')
-        copy=snapshots.restore(self.state,path)
-        self.assertTrue((copy/'启动恢复副本.cmd').is_file())
-        self.assertEqual((self.root/'论文库/example-1.pdf').read_bytes(),(copy/'论文库/example-1.pdf').read_bytes())
-        self.assertEqual(len(self.op('entries',rid=1)['entries']),2)
-        self.state=copy/'运行数据'
-        self.assertEqual(len(self.op('entries',rid=1)['entries']),1)
-        self.assertEqual(self.op('entries',project=pid)['entries'][0]['refs'][0]['quote'],'42 ms')
-        self.assertEqual(len(self.op('history',project=pid,id=k['id'])['history']),1)
-        verified=research.dispatch(dict(op='values',rid=1,verdict='已核'),self.state)
-        self.assertTrue(verified['hits'])
-
-    def test_reject_bad_snapshots(self):
-        original=snapshots.create(self.state)
-        with zipfile.ZipFile(original) as z:
-            files={k:z.read(k) for k in z.namelist()}
-        for unsafe in ['../outside.pdf','论文库/../bad.pdf','论文库/bad.cmd','运行数据/secret.txt',None]:
-            bad=self.root/'broken.zip'
-            meta=json.loads(files['manifest.json'])
-            if unsafe:
-                meta['files'][unsafe]=''
-            else:
-                meta['files']['运行数据/目录.sqlite3']='wrong'
-            with zipfile.ZipFile(bad,'w') as z:
-                for k,data in files.items():
-                    z.writestr(k,json.dumps(meta) if k=='manifest.json' else data)
-                if unsafe:z.writestr(unsafe,b'')
-            with self.assertRaises(Problem):snapshots.restore(self.state,bad)
-            self.assertFalse(list((self.root/'恢复副本').iterdir()))
-        with self.assertRaises(Problem):
-            snapshots.Manager(self.state).handle(dict(op='restore',name=original.name))
-        self.assertTrue(snapshots.check(original))
-
-    def test_modified_files_are_not_backed_up(self):
-        (self.root/'论文库/example-1.pdf').write_bytes(b'changed fixture')
-        with self.assertRaises(Problem):snapshots.create(self.state)
-        self.assertFalse(list((self.root/'本地备份').iterdir()))

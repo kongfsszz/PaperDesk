@@ -3,10 +3,41 @@
 <link rel="icon" href="data:,"><link rel="stylesheet" href="library.css">
 <link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script><script src="library.js" defer></script></head><body>
 <header id="desk-header" data-view="library"></header>
-<main>
+<main id="homePanel" hidden>
+ <div class="home-lead">
+  <div><h1>文献工作台</h1><p id="homeStat" class="home-muted">正在读取论文库…</p></div>
+  <div class="home-tools"><span id="homeLive" role="status">检查监测状态…</span>
+   <a id="homeInbox" href="./00_收件箱/" target="_blank" rel="noopener">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2.6 2.5H19a2 2 0 0 1 2 2v8.4A2.1 2.1 0 0 1 19 20H5a2 2 0 0 1-2-2z"/></svg>打开收件箱
+   </a>
+  </div>
+ </div>
+ <form id="homeSearch" role="search">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+  <input type="search" id="homeQuery" maxlength="280" aria-label="搜索论文" placeholder="搜索题名、摘要、关键词或 DOI" autocomplete="off" required>
+  <select id="homeScope" aria-label="搜索范围"><option value="catalog">题录与摘要</option><option value="pages">全文和页码</option></select>
+  <button type="submit">检索</button>
+ </form>
+ <div id="homeIssue" role="status" hidden></div>
+ <div class="home-layout">
+  <section><div class="home-heading"><h2>最近入库</h2><a id="homeAll" href="./论文库.html">全部文献</a></div>
+   <div id="homePapers" class="home-list"></div>
+  </section>
+  <aside>
+   <section><div class="home-heading"><h2>在写稿件</h2><a id="homeWriting" href="./论文写作.html">论文写作</a></div>
+    <div id="homeProjects" class="home-list"><p class="home-empty">正在读取稿件…</p></div>
+   </section>
+   <section><div class="home-heading"><h2>待处理</h2></div>
+    <a id="homeReview" class="home-row" href="./待确认核对.html"><span>待确认论文</span><strong id="homeCount">—</strong></a>
+    <a id="homeProblems" class="home-row" href="./论文库.html" hidden><span>收件箱异常</span><strong id="homeErrors"></strong></a>
+   </section>
+  </aside>
+ </div>
+</main>
+<main id="libraryMain">
 <div class="row"><div><h1>个人文献知识库</h1><p id="stat"></p></div><span id="live" role="status">检查监测状态…</span></div>
 <section class="box setup"><h2>论文收件箱</h2><div class="row"><div class="path" id="folder"></div><div class="controls"><button id="copy">复制路径</button><a class="action" id="inboxFolder" href="./00_收件箱/" target="_blank" rel="noopener">打开收件箱 ↗</a></div></div>
-<p><span id="archiveHint">文件稳定后自动归档并建立本地索引。</span>　<a id="archiveSettings" href="./模型设置.html">归档方式与通知</a>　<a id="codexEntry" href="./模型设置.html#tab=connect">Codex 连接</a>　<a id="backupEntry" href="./论文写作.html#backup">备份与恢复</a></p>
+<p><span id="archiveHint">文件稳定后自动归档并建立本地索引。</span>　<a id="archiveSettings" href="./模型设置.html">归档方式与通知</a>　<a id="codexEntry" href="./模型设置.html#tab=connect">Codex 连接</a></p>
 <div id="errors" hidden></div></section>
 <div class="row"><nav id="tabs" aria-label="归档状态"></nav><button id="toggle">查看试跑示例</button></div>
 <div id="notice" hidden>试跑示例 · 以下均为虚构的演示题录，不计入你的实际目录。</div>

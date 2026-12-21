@@ -17,7 +17,7 @@ async function api(payload,route='workspace'){
  const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':Desk.ticket},body:JSON.stringify(payload),cache:'no-store'});
  if(r.status===403)throw Error('当前连接已过期。请从托盘重新进入，未保存的文字请先复制。');
  if(!r.ok)throw Error((await r.json()).error||'操作未完成，请重试。');
- return route==='workspace'||route==='backups'?r.json():r.blob()
+ return route==='workspace'?r.json():r.blob()
 }
 function dialog(title){
  val('dialogTitle',title);$('dialogBody').replaceChildren();
@@ -26,13 +26,13 @@ function dialog(title){
 }
 click('close',()=>$('dialog').close());
 let catalog={papers:[],projects:[]},mode='',project=null,paper=null,page=1,rows=[],item=null,bin=false;
-let dirty=false,saving=null,saveTimer,findTimer,jobTimer,serial=0,renderId=0,loadId=0,src='',asText=false;
+let dirty=false,saving=null,saveTimer,findTimer,serial=0,renderId=0,loadId=0,src='',asText=false;
 let pending=0,editingProject=false;
 const owner=()=>mode==='notes'?{rid:paper.id}:{project:project.id};
 const writable=()=>!bin&&!(mode==='write'&&project?.archived);
 const target=()=>mode==='notes'?'notes&rid='+paper.id+'&n='+page:'project='+project.id;
 function route(replace=false){
- const hash=mode==='backup'?'backup':mode==='notes'&&!paper?'notes':mode==='write'&&!project?'':target()+(item?'&item='+item.id:'');
+ const hash=mode==='notes'&&!paper?'notes':mode==='write'&&!project?'':target()+(item?'&item='+item.id:'');
  Desk.route(hash,replace)
 }
 function editChanged(){
@@ -401,64 +401,22 @@ async function exportText(){
  a.href=url;a.download=name.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000)
 }
 click('export',exportText);click('exportNotes',exportText);
-const backup=(op,data={})=>api({op,...data},'backups');
-function renderJob(job){
- clearTimeout(jobTimer);
- show('progress',!!(job.active||job.error||job.message));show('meter',!!job.active);
- val('job',job.active?job.stage+'　'+job.done+' / '+job.total:job.error||job.message||'');
- $('meter').value=100*(job.done||0)/(job.total||1);
- $('job').className=job.error?'warning':'';
- show('showRestored',!!job.restored);
- for(const b of document.querySelectorAll('#archives button,#backupNow'))b.disabled=!!job.active;
- if(job.active&&mode==='backup')jobTimer=setTimeout(run(async()=>{
-  const result=await backup('status');
-  if(result.job.active)renderJob(result.job);else await showBackups()
- }),950)
-}
-async function startBackup(op,name){
- if(op==='restore'&&!confirm('要恢复这份备份吗？将创建独立目录和启动入口，现用文件不会被覆盖。只恢复自己创建的可信备份。'))return;
- if(op==='create'&&!confirm('创建本地完整备份？包含论文、笔记和稿件，生成的 ZIP 未加密，请妥善保管。'))return;
- show('error',false);$('backupNow').disabled=true;
- try{
-  const r=await backup(op,{name,confirm:op==='restore'?name:undefined});
-  if(r.job.active)renderJob(r.job);else await showBackups()
- }catch(e){$('backupNow').disabled=false;throw e}
-}
-async function showBackups(){
- const r=await backup('list');
- if(mode!=='backup')return;
- val('backupLocation',r.path);
- const host=$('archives');host.replaceChildren();
- if(!r.items.length)host.append(el('p','还没有备份。点击“创建完整备份”保存第一份副本。','snapshot'));
- for(const v of r.items){
-  const row=el('div',undefined,'snapshot row'),meta=el('div'),bar=el('div',undefined,'actions');
-  meta.append(el('b',v.name),el('p',v.invalid?'备份清单不可用。':
-   (v.size/1048576).toFixed(1)+' MB　·　'+v.papers+' 份原件　·　'+v.notes+' 条笔记　·　'+v.projects+' 篇稿件　·　'+v.fragments+' 个片段　·　'+v.reviews+' 条复核'));
-  if(!v.invalid)bar.append(button('校验',()=>startBackup('verify',v.name)),button('恢复为新副本',()=>startBackup('restore',v.name)));
-  row.append(meta,bar);host.append(row)
- }
- renderJob(r.job)
-}
-click('backupNow',()=>startBackup('create'));
-click('refreshBackups',showBackups);click('openBackups',()=>backup('open'));
-for(const id of ['showRestored','openRestores'])click(id,()=>backup('open-restored'));
 async function openView(view,params={},restore=false){
  await flush();
  const seq=++loadId;
  pending++;
  try{
-  clearTimeout(findTimer);clearTimeout(jobTimer);serial++;clearReader();
+  clearTimeout(findTimer);serial++;clearReader();
   show('loading',true);show('error',false);show('layout',false);show('projectForm',false);
   mode=view;
-  for(const [k,id] of [['write','tabWrite'],['notes','tabNotes'],['backup','tabBackup']]){
+  for(const [k,id] of [['write','tabWrite'],['notes','tabNotes']]){
    $(id).setAttribute('aria-pressed',String(mode===k))
   }
-  show('write',mode==='write');show('notes',mode==='notes');show('backups',mode==='backup');
+  show('write',mode==='write');show('notes',mode==='notes');
   show('reader',mode==='notes');show('scope',mode==='notes');show('kind',mode==='write');
   $('layout').classList.toggle('reading',mode==='notes');
-  document.title=({notes:'阅读笔记',write:'论文写作',backup:'备份与恢复'})[mode]+' · 科研工作台';
+  document.title=({notes:'阅读笔记',write:'论文写作'})[mode]+' · 科研工作台';
   window.scrollTo(0,0);
-  if(mode==='backup'){route(restore);await showBackups();return}
   const data=await api({op:'catalog'});if(seq!==loadId)return;
   catalog=data;
   if(mode==='write'){
@@ -488,9 +446,9 @@ async function openView(view,params={},restore=false){
   selectItem(focus||null,false);route(restore);show('layout',true)
  }finally{pending--;if(seq===loadId)show('loading',false)}
 }
-click('tabWrite',()=>openView('write'));click('tabNotes',()=>openView('notes'));click('tabBackup',()=>openView('backup'));
+click('tabWrite',()=>openView('write'));click('tabNotes',()=>openView('notes'));
 function loadRoute(p){
- const view=p.has('backup')?'backup':p.has('notes')?'notes':'write';
+ const view=p.has('notes')?'notes':'write';
  return openView(view,Object.fromEntries(p),true)
 }
 Desk.listen(run(loadRoute));

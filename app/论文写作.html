@@ -12,7 +12,7 @@ if(window.paperdeskEntrance){
  const base='http://127.0.0.1:18741/',check=new Image();
  check.onload=()=>{
   const q=new URLSearchParams({session:window.paperdeskEntrance}),p=new URLSearchParams(location.hash.slice(1));
-  for(const key of ['notes','backup'])if(p.has(key))q.set(key,'1');
+  if(p.has('notes'))q.set('notes','1');
   for(const key of ['rid','n','project','item'])if(/^\d+$/.test(p.get(key)))q.set(key,p.get(key));
   location.replace(base+'workspace#'+q)
  };

@@ -11,7 +11,8 @@ TITLE = '论文归档助手'
 WINDOW_CLASS = 'Paperdesk.Archive.Notification'
 GUID = uuid.UUID('f01647dc-69d3-44c0-9e22-1f4653a6b4aa').bytes_le
 LINKS = {
-    1: ('打开论文库', '论文库.html'),
+    1: ('打开首页', '首页.html'),
+    8: ('打开论文库', '论文库.html'),
     2: ('研究工作台', '研究工作台.html'),
     7: ('论文写作与笔记', '论文写作.html'),
     6: ('核对与查重', '待确认核对.html'),

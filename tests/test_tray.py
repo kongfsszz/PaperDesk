@@ -32,7 +32,7 @@ class NotificationTest(unittest.TestCase):
         self.icon.version4=True
         with patch.object(tray.os,'startfile') as start,patch.object(self.icon,'_menu') as menu:
             self.icon._proc(77,tray.WM_TRAY,0,(1<<16)|tray.WM_LBUTTONDBLCLK)
-            start.assert_called_once_with(str(self.root/'论文库.html'))
+            start.assert_called_once_with(str(self.root/'首页.html'))
             self.icon._proc(77,tray.WM_TRAY,0,(1<<16)|tray.WM_CONTEXTMENU)
             menu.assert_called_once()
             self.icon._proc(77,tray.WM_TRAY,0,(1<<16)|tray.NIN_KEYSELECT)
