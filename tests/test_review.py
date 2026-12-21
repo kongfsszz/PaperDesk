@@ -20,14 +20,14 @@ def seed(root):
         path=a.root/'论文库'/f'example-{rid}.pdf'
         with fitz.open() as f:
             p=f.new_page()
-            p.insert_text((54,52),'Test network study',fontsize=14)
-            p.insert_textbox(fitz.Rect(50,80,550,760),'We propose a new optical network. The results show a delay of 42 ms. ' * 22,fontsize=10)
+            p.insert_text((54,52),'Test reading study',fontsize=14)
+            p.insert_textbox(fitz.Rect(50,80,550,760),'We propose a new reading exercise. The results show a delay of 42 ms. ' * 22,fontsize=10)
             if rid==3:p.draw_rect(fitz.Rect(100,665,226,742),color=(.4,.1,.5),fill=(.4,.2,.8))
             f.set_metadata({'subject':str(rid)})
             f.save(str(path))
-        info=dict(title='Test network study',zh='测试网络研究',topic='光网络',venue='',year='',source='本地',
-              original=path.name,kind='PDF',pages=1,date='2025-02-01',abstract='We propose a new optical network.',page=1,
-              status='待确认',reason='刊会待核、年份待核',basis='测试',keywords=[],tags=['光网络'])
+        info=dict(title='Test reading study',zh='测试阅读研究',topic='阅读研究',venue='',year='',source='本地',
+              original=path.name,kind='PDF',pages=1,date='2025-02-01',abstract='We propose a new reading exercise.',page=1,
+              status='待确认',reason='刊会待核、年份待核',basis='测试',keywords=[],tags=['阅读研究'])
         with a.db:
             a.db.execute('INSERT INTO records VALUES(?,?,?,?,0)',(rid,hashlib.sha256(path.read_bytes()).hexdigest(),path.relative_to(root).as_posix(),json.dumps(info,ensure_ascii=False)))
         knowledge.link_pages(a,rid,path,info)
@@ -44,7 +44,7 @@ class ReviewTest(unittest.TestCase):
         self.src=self.root/'论文库'/'example-1.pdf'
         self.raw=self.src.read_bytes()
         self.live=self.row(1)
-        self.choice=dict(type='published',zh='人工校对题名',title='Test network study',venue='JLT',year='2024',doi='',
+        self.choice=dict(type='published',zh='人工校对题名',title='Test reading study',venue='Sample Journal',year='2024',doi='',
                          abstract=self.live['abstract'],page='1',checked=True,evidence='首页核对')
 
     def row(self,n):
@@ -62,12 +62,12 @@ class ReviewTest(unittest.TestCase):
     def test_confirm(self):
         old=research.dispatch({'op':'values','rid':1},self.state)['hits'][0]
         r=self.op('save',choice=self.choice)
-        self.assertIn('/JLT/2024/',r['path'])
+        self.assertIn('/Sample Journal/2024/',r['path'])
         new=self.root/r['path']
         self.assertFalse(self.src.exists())
         self.assertEqual(new.read_bytes(),self.raw)
         self.assertEqual(self.row(1)['status'],'已归档')
-        self.assertEqual(research.dispatch({'op':'card','rid':1},self.state)['paper']['venue'],'JLT')
+        self.assertEqual(research.dispatch({'op':'card','rid':1},self.state)['paper']['venue'],'Sample Journal')
         self.assertEqual(research.dispatch({'op':'values','rid':1},self.state)['hits'][0]['sid'],old['sid'])
         with self.assertRaises(Problem):self.op('trash',confirmation='删除 1',links=0)
 
@@ -80,7 +80,7 @@ class ReviewTest(unittest.TestCase):
         self.assertTrue((self.root/'论文库/example-2.pdf').exists())
         self.assertEqual((self.root/r['path']).read_bytes(),self.raw)
         self.assertEqual(research.dispatch({'op':'overview'},self.state)['papers'],2)
-        self.assertEqual(len(list(knowledge.search('new optical network',dbpath=self.state/'目录.sqlite3'))),2)
+        self.assertEqual(len(list(knowledge.search('new reading exercise',dbpath=self.state/'目录.sqlite3'))),2)
         self.live=self.row(1)
         self.assertTrue(self.live['deleted'])
         self.src.write_bytes(b'somebody else')
@@ -91,7 +91,7 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(),self.raw)
         self.assertEqual(self.row(1)['status'],'待确认')
         self.assertEqual(research.dispatch({'op':'overview'},self.state)['papers'],3)
-        self.assertEqual(len(list(knowledge.search('new optical network',dbpath=self.state/'目录.sqlite3'))),3)
+        self.assertEqual(len(list(knowledge.search('new reading exercise',dbpath=self.state/'目录.sqlite3'))),3)
 
     def test_failure_rolls_back(self):
         original=rv.fingerprint

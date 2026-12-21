@@ -34,8 +34,8 @@ class LibraryMCPTest(unittest.TestCase):
             return [hashlib.sha256(p.read_bytes()).digest() for p in files]
         before=fingerprints()
         self.assertEqual(self.call('library_status')['papers'],1)
-        self.assertEqual(self.call('search_papers',q='network')['total'],1)
-        hits=self.call('find_evidence',q='optical',versions=True)['hits']
+        self.assertEqual(self.call('search_papers',q='reading')['total'],1)
+        hits=self.call('find_evidence',q='exercise',versions=True)['hits']
         self.assertEqual({1},{h['rid'] for h in hits})
         h=hits[0]
         page=self.call('read_page',rid=1,sid=h['sid'],page=h['page'])
@@ -50,7 +50,7 @@ class LibraryMCPTest(unittest.TestCase):
     def test_no_writes_or_arbitrary_paths(self):
         for name,args in [('analyze',{}),('trash',{}),('export',{}),('read_page',{'rid':2,'page':1}),
                           ('read_page',{'rid':1,'page':1,'path':'../secret'}),
-                          ('find_evidence',{'q':'network','limit':100}),('paper_card',{'rid':True})]:
+                          ('find_evidence',{'q':'reading','limit':100}),('paper_card',{'rid':True})]:
             with self.subTest(name=name),self.assertRaises(ValueError):
                 self.call(name,**args)
         (self.root/'论文库/example-1.pdf').write_bytes(b'changed fixture')

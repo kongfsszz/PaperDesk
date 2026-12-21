@@ -24,6 +24,8 @@ py -3.11 -m venv .venv
 
 ## 提交与发布
 
+先运行 `python -B -X utf8 tools/privacy.py` 检查已暂存的版本。加上 `--history` 可检查本地所有分支和标签能到达的提交。默认规则会检查可疑私人路径、文件类型和凭据格式。可以在本地临时环境变量 `PAPERDESK_REVIEW_TERMS` 中用竖线分隔需要额外核对的词。请勿把个人词表写入源码或公共工作流。检查程序不会识别截图和 PDF 的正文，发布前请人工查看二进制资料、内置示例与发行包。
+
 - 每次修改都在 Git 仓库中进行。检查 `git status` 和 `git diff --cached`，只暂存属于本次改动的文件。普通更新推送至 `main`，GitHub Actions 会用两个 Python 版本运行测试并试打包。
 - 发布时在 `CHANGELOG.md` 新增形如 `## v0.1.1` 的版本标题。先运行 `python -B tools/package.py --version v0.1.1` 验证对应条目，检查 `dist` 内的 ZIP 和校验清单。示例版本号需改为实际新版本号。
 - 在通过检查的提交上创建新的带注释标签，如 `git tag -a v0.1.1 -m "PaperDesk v0.1.1"`，然后 `git push origin v0.1.1`。版本标签会触发测试和发版任务，上传 Windows ZIP、PDF 和 SHA-256 校验清单。核对发行页和下载文件，旧版本标签保持不动。

@@ -68,6 +68,7 @@ async function pageSearch(){
 let sample=false,tab='全部',src=[],count=0,stamp='',path='',revision;
 $('archiveSettings').href=Desk.url('settings');$('reviewList').href=Desk.url('review');
 $('codexEntry').href=Desk.url('settings')+'#tab=connect';
+$('backupEntry').href=Desk.url('writing')+'#backup';
 if(!Desk.file){
  for(const key of ['inbox','duplicates']){
   const a=$(key+'Folder'),b=make('button',a.textContent,a.className||'original-link');
@@ -194,6 +195,7 @@ function draw(){
      const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink)
     }
     const study=internal('深读与参数','find','#paper='+r.id);if(r.status!=='待确认')study.className='action';info.append(study)
+    if(r.status==='已归档')info.append(make('br'),internal('阅读与笔记','writing','#notes&rid='+r.id))
    }else if(sample)info.append(internal('用模型分析','settings','#paper='+encodeURIComponent(r.title)));
    el.append(body,info);list.append(el);count++;
   }

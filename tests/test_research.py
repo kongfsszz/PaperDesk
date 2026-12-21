@@ -25,19 +25,19 @@ class ResearchTest(unittest.TestCase):
         self.state=self.home/'运行数据'
         self.a=Archive(self.home)
         self.addCleanup(self.a.db.close)
-        self.add(1,'Distributed training with optical switching')
-        self.add(2,'Distributed training with optical switching')
-        self.add(3,'PON optical switch study')
+        self.add(1,'Reading speed across page layouts')
+        self.add(2,'Reading speed across page layouts')
+        self.add(3,'Response times for short passages')
         self.a.export()
 
     def add(self,rid,title):
         path=f'论文库/test{rid}.pdf'
         content=b'%PDF-fixture'+bytes([rid])
         (self.home/path).write_bytes(content)
-        meta=json.dumps(dict(title=title,zh='分布式训练中的光交换',topic='光网络',kind='PDF',
-                 status='已归档',keywords=['光开关'],pages=2))
-        pages=['We address the problem of slow optical switches in modern data centers. We propose a new optical switch with a flexible design.',
-               'We evaluate the design in an experimental testbed. The results show a reconfiguration time of 20 μs for the optical switch. We do not simulate link faults under high network loads.']
+        meta=json.dumps(dict(title=title,zh='阅读任务中的反应时间',topic='阅读研究',kind='PDF',
+                 status='已归档',keywords=['反应时间'],pages=2))
+        pages=['We address the problem of inconsistent reading speed across page layouts. We propose a new reading task with a flexible design.',
+               'We evaluate the design in an experimental testbed. The results show a response time of 20 μs for the timer. We do not simulate long reading sessions.']
         with self.a.db as db:
             db.execute('insert into records values(?,?,?,?,0)',(rid,hashlib.sha256(content).hexdigest(),path,meta))
             for n,text in enumerate(pages,1):db.execute('insert into pages values(?,?,?)',(rid,n,text))
@@ -47,9 +47,9 @@ class ResearchTest(unittest.TestCase):
         return api.dispatch(dict(op=op,**kwargs),self.state)
 
     def test_search_and_read(self):
-        s=self.runop('find',q='光开关的重构时间是多少？')
+        s=self.runop('find',q='20 微秒')
         self.assertEqual(len(s['hits']),2)
-        self.assertEqual(len(self.runop('find',q='光开关重构时间',versions=True)['hits']),3)
+        self.assertEqual(len(self.runop('find',q='20 微秒',versions=True)['hits']),3)
         p=self.runop('card',rid=1)
         self.assertTrue(all(p['fields'].values()),p['fields'])
         h=s['hits'][0]
@@ -71,18 +71,18 @@ class ResearchTest(unittest.TestCase):
         self.runop('review',mid=m['mid'],key=m['key'],verdict='已核',note='test')
         self.assertEqual(len(self.runop('values',verdict='已核')['hits']),1)
         self.runop('review',mid=m['mid'],key=m['key'],verdict='排除')
-        self.assertEqual(self.runop('find',q='重构时间',rid=1)['hits'],[])
+        self.assertEqual(self.runop('find',q='response time',rid=1)['hits'],[])
         self.assertEqual(self.runop('export')['records'],3)
-        self.assertFalse(list(quantities('The commercial switching time is on the order of 10s of milliseconds.')))
-        self.assertFalse(list(quantities('The loss is 0. 155 dB/km at this wavelength.')))
-        self.assertEqual(next(quantities('The threshold is set to 0.2 dB/km.'))['value'],'0.2')
-        self.assertEqual(next(quantities('The demand is between 4 and 16 Gbps.'))['value'],'4 and 16')
+        self.assertFalse(list(quantities('The timer interval is on the order of 10s of milliseconds.')))
+        self.assertFalse(list(quantities('The loss is 0. 155 dB in the recording.')))
+        self.assertEqual(next(quantities('The threshold is set to 0.2 dB.'))['value'],'0.2')
+        self.assertEqual(next(quantities('The time is between 4 and 16 ms.'))['value'],'4 and 16')
 
     def test_empty_unsupported_and_invalid_ai(self):
         with patch('research.invoke') as ask:
             self.assertEqual(self.runop('answer',q='nullzzmatter523')['hits'],[])
             ask.assert_not_called()
-        sources=[dict(ref='E1',quote='The optical switch operates at 20 μs.')]
+        sources=[dict(ref='E1',quote='The timer records an interval of 20 μs.')]
         for item in ['{"text":"测试","refs":["E3"]}', '{"text":"间隔为 99 μs","refs":["E1"]}',
                      '{"text":"时间为 20 ms","refs":["E1"]}']:
             with self.assertRaises(Problem):api.checked_claims('{"claims":['+item+']}',sources,False)
@@ -99,7 +99,7 @@ class ResearchTest(unittest.TestCase):
         with self.assertRaises(Problem):self.runop('auto',enabled=True,revision=999)
         self.runop('auto',enabled=True,revision=0)
         self.assertTrue(api.preference(self.state))
-        reply={'model':'simulation','reply':'{"claims":[{"field":"question","text":"测试光交换。","refs":["E1"]}]}'}
+        reply={'model':'simulation','reply':'{"claims":[{"field":"question","text":"测试阅读任务。","refs":["E1"]}]}'}
         with patch('research.invoke',return_value=reply) as ask:
             api.enqueue(self.state,1)
             for _ in range(120):
@@ -119,7 +119,7 @@ class ResearchTest(unittest.TestCase):
         with db:db.execute('update records set info=? where id=1',(json.dumps(m),))
         folder=self.state/'逐页识别'
         folder.mkdir()
-        text='We evaluate the prototype switch at an optical switching time of 13 ms.'
+        text='We evaluate the reading task with a response time of 13 ms.'
         (folder/(digest+'.json')).write_text(json.dumps(dict(digest=digest,pages={'3':text})),encoding='utf8')
         self.a.export()
         self.assertEqual(self.runop('page',rid=1,page=3)['text'],text)

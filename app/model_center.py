@@ -24,7 +24,9 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/review.js": ("review.js","text/javascript"),
           "/navigation.js": ("navigation.js","text/javascript"),"/navigation.css": ("navigation.css","text/css"),
           "/library": ("论文库.html","text/html"),"/library.js": ("library.js","text/javascript"),
-          "/library.css": ("library.css","text/css")}
+          "/library.css": ("library.css","text/css"),
+          "/workspace": ("workspace.html","text/html"),"/workspace.css": ("workspace.css","text/css"),
+          "/workspace.js": ("workspace.js","text/javascript")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -71,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
                 or self.headers.get_content_type()!="application/json"):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","backups")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
@@ -81,6 +83,13 @@ class Handler(BaseHTTPRequestHandler):
             if not 0<size<=140000: return self.answer(413,{"error":"内容过长，请缩短后重试。"})
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict): raise ValueError()
+            if self.path=="/api/backups":
+                return self.answer(200,self.server.backup_manager.handle(data))
+            if self.path in ("/api/workspace","/api/read-preview"):
+                import workspace
+                if self.path=="/api/read-preview":
+                    return self.answer(200,workspace.preview(self.server.folder,data),"image/png")
+                return self.answer(200,workspace.dispatch(self.server.folder,data))
             if self.path=="/api/codex-library":
                 from codex_link import library_connection
                 return self.answer(200,library_connection(self.server.folder))
@@ -126,6 +135,8 @@ class Service(ThreadingHTTPServer):
     allow_reuse_address=False
     def __init__(self,folder=HERE/"运行数据",port=PORT):
         self.folder=Path(folder).resolve()
+        from snapshots import Manager
+        self.backup_manager=Manager(self.folder)
         self.notice=None
         self.db=Store(folder)
         self.busy=threading.BoundedSemaphore(4)

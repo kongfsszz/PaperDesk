@@ -21,7 +21,8 @@ const Desk=(()=>{
   settings:['模型设置','./模型设置.html','/'],
   find:['跨论文检索','./研究工作台.html','/research'],
   values:['参数证据库','./研究工作台.html#values','/research#values'],
-  card:['论文深读','./研究工作台.html#card','/research#card']
+  card:['论文深读','./研究工作台.html#card','/research#card'],
+  writing:['论文写作','./论文写作.html','/workspace']
  };
  const url=key=>sections[key][file?1:2];
  const make=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};

@@ -24,22 +24,22 @@ class LibraryTest(unittest.TestCase):
         self.app=Archive(self.base)
         self.addCleanup(self.app.db.close)
         self.pdf=self.app.inbox/'unknown-name.pdf'
-        self.label="Time-Aware Resource Allocation for Optical Transport Networks"
+        self.label="A Sample Study of Reading Time Across Page Layouts"
         with fitz.open() as d:
             p=d.new_page()
-            p.insert_text((20,30),"JOURNAL OF LIGHTWAVE TECHNOLOGY, VOL. 44, NO. 4, APRIL 2026",fontsize=10)
+            p.insert_text((20,30),"JOURNAL OF SAMPLE STUDIES, VOL. 44, NO. 4, APRIL 2026",fontsize=10)
             p.insert_textbox(fitz.Rect(20,52,530,130),self.label,fontsize=19)
             p.insert_textbox(fitz.Rect(20,155,520,390),
-                    "Abstract: This synthetic test studies a scheduling strategy for optical transport networks. "
-                    "It compares link capacity and latency constraints for multiple flows without claiming real measurements.\n"
-                    "Index Terms: optical transport.\nI. INTRODUCTION\nThe local test only marker link-check-972 belongs to the text.",
+                    "Abstract: This synthetic test studies a reading task with different page layouts. "
+                    "It compares reading time and completion rates across several layouts without claiming real measurements.\n"
+                    "Index Terms: reading time.\nI. INTRODUCTION\nThe local test only marker link-check-972 belongs to the text.",
                     fontsize=12)
-            d.set_metadata(dict(title=self.label,subject='Journal of Lightwave Technology;2026;44;4;'))
+            d.set_metadata(dict(title=self.label,subject='Journal of Sample Studies;2026;44;4;'))
             d.save(self.pdf)
         self.hash=fingerprint(self.pdf)
 
     def test_copy_monitor_dedup_search(self):
-        ctx=patch('knowledge.obtain',return_value=[(dict(zh="光传送网的时间感知资源分配",topic="光网络",keywords=["时延"],summary="这是仅供自动测试的摘要。",models=["模拟接口"]), '')])
+        ctx=patch('knowledge.obtain',return_value=[(dict(zh="不同版式下的阅读用时",topic="阅读研究",keywords=["阅读用时"],summary="这是仅供自动测试的摘要。",models=["模拟接口"]), '')])
         with ctx as calls:
             self.app.scan(0)
             self.assertTrue(self.pdf.exists())
@@ -49,7 +49,7 @@ class LibraryTest(unittest.TestCase):
             item=json.loads(raw)
             print('Mock',item['models'],item['topic'],item['zh'],item['page'])
             self.assertTrue(item['zh'] and item['summary'] and item['abstract'])
-            self.assertIn('/JLT/2026/',path)
+            self.assertIn('/Journal of Sample Studies/2026/',path)
             self.assertIn(item['zh'].replace(':',' - '),path)
             self.assertEqual(fingerprint(self.base/path),self.hash)
             self.assertEqual(next(knowledge.search("link-check-972",dbpath=self.app.state/'目录.sqlite3'))['page'],1)

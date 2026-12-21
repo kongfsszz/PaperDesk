@@ -61,7 +61,7 @@ class ModeTest(unittest.TestCase):
         rel,meta=self.ingest(SPACE)
         self.assertIn('论文库/天文学/',rel)
         self.assertEqual(meta['archiveMode'],'rules')
-        self.assertEqual(local(dict(title='Wireless Cellular Networks'))['topic'],'无线通信')
+        self.assertEqual(local(dict(title='Ecology and biodiversity'))['topic'],'生物学')
         self.assertEqual(local(dict(title='生态学与生物多样性'))['topic'],'生物学')
         rel,unknown=self.ingest(('An Unmapped Example Survey','This is an illustrative academic abstract with no clear subjects for matching the default vocabulary. All statements are illustrative examples.'))
         self.assertIn('方向待核',rel)

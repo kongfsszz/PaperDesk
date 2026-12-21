@@ -121,7 +121,7 @@ def render(page,data):
     print('Page',page,'end',round(y-gap),'gap',round(gap,1))
     rect(M,h-44,W,.6,line)
     label(M,h-32,'个人论文工作台     /     '+short,9.2,muted)
-    label(w-M,h-32,'0'+str(page)+'    /    04',9.2,teal,True,True)
+    label(w-M,h-32,f'{page:02d}    /    {len(PAGES):02d}',9.2,teal,True,True)
     C.showPage()
 
 def webblock(d):

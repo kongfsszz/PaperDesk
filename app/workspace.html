@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>论文写作 · 科研工作台</title><link rel="icon" href="data:,">
+<link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="navigation.css">
+<script src="navigation.js" defer></script><script src="workspace.js" defer></script>
+</head><body><header id="desk-header" data-view="writing"></header>
+<div class="desk-secondary"><div class="desk-sub"><nav aria-label="论文写作分栏">
+<button id="tabWrite">我的稿件</button><button id="tabNotes">阅读笔记</button><button id="tabBackup">备份与恢复</button>
+</nav><span class="local">仅保存在本机</span></div></div>
+<main>
+<div id="error" role="alert" hidden></div>
+<div id="loading" role="status">正在读取本机资料…</div>
+<section id="write" hidden>
+<div class="heading"><h1>论文写作</h1><div class="actions"><button id="newProject" class="primary">＋ 新建稿件</button></div></div>
+<div id="projectRow" class="toolbar" hidden>
+<label>当前稿件 <select id="projects"></select></label><button id="rename">改名</button><button id="archive">归档稿件</button><button id="export">导出 Markdown</button>
+</div>
+<form id="projectForm" class="box" hidden>
+<h2 id="formTitle">新建稿件</h2><p>每篇稿件有独立的灵感、句子、段落和参考证据。</p>
+<div class="actions"><input id="projectName" type="text" maxlength="100" placeholder="输入稿件名称或暂定题目" aria-label="稿件名称" required>
+<button class="primary" id="create" type="submit">创建稿件</button><button id="cancel" type="button">取消</button></div>
+</form></section>
+<section id="notes" hidden>
+<div class="heading"><h1>阅读笔记</h1><div class="actions"><button id="exportNotes">导出 Markdown</button></div></div>
+<div class="toolbar"><input id="findPaper" type="search" placeholder="搜题名、DOI 或文献编号" aria-label="筛选文献">
+<select id="papers" aria-label="选择已归档论文"></select><button id="openOriginal">打开原件 ↗</button></div>
+<p id="noPaper" hidden></p></section>
+<div id="layout" hidden>
+<section id="reader" class="box" hidden>
+<div class="row readerHead"><h2 id="paperTitle"></h2><div class="actions">
+<button id="prev" aria-label="上一页">上一页</button>
+<label>第 <input type="number" min="1" id="number" aria-label="文件页码"> / <span id="pages"></span> 页</label>
+<button id="next">下一页</button><button id="zoom">放大</button><button id="textMode">查看文字</button>
+</div></div>
+<div id="canvas" tabindex="0" aria-label="论文原页">
+<p id="pageInfo" role="status"></p><div id="pageText" hidden></div></div>
+<div class="actions excerpt" id="excerpt" hidden><span>选中原文后添加摘录</span><button id="quote">摘录到笔记</button><button id="quoteWrite">关联到稿件</button></div>
+</section>
+<aside id="entries" class="box">
+<div class="row"><h2 id="listTitle">写作片段</h2><button class="plain" id="newEntry">＋ 新建</button></div>
+<input type="search" placeholder="搜索标题或内容" aria-label="搜索标题或内容" id="filter">
+<div class="row"><select id="kindFilter" aria-label="筛选记录"></select><button class="plain" id="deleted">回收站</button></div>
+<div id="list"></div></aside>
+<section id="pad" class="box">
+<div class="row"><div class="actions"><select id="kind" aria-label="片段类型"><option>灵感</option><option>句子</option><option>段落</option></select>
+<select id="scope" aria-label="笔记范围" hidden></select></div><span class="muted" id="saved" role="status"></span></div>
+<input id="title" placeholder="标题（选填）" maxlength="150" aria-label="记录标题">
+<textarea id="body" maxlength="20000" aria-label="正文" placeholder="写下灵感、句子或段落…"></textarea>
+<div class="row"><span class="muted" id="count">0 字</span><div class="actions">
+<button id="history" class="plain">历史</button><button id="remove" class="plain danger">移入回收站</button><button class="primary" id="save">保存</button>
+</div></div>
+<div id="links"><h3>已关联的证据</h3><div id="linked"></div></div>
+</section>
+<aside id="evidence" class="box">
+<div class="row"><h2>为段落找文献</h2><label><input id="auto" type="checkbox" checked> 自动检索</label></div>
+<p>在本地按句检索已归档论文。候选原句需逐条核对。</p>
+<div class="actions"><button id="match">查找参考文献</button><button id="pickQuote" class="plain">从论文摘录</button></div>
+<div id="matchInfo" role="status"></div><div id="matches"></div></aside>
+</div>
+<section id="backups" hidden>
+<div class="heading"><h1>备份与恢复</h1><button id="backupNow" class="primary">创建完整备份</button></div>
+<div class="box backupIntro">
+<h2>本地完整备份</h2>
+<p>包括已入库的论文原件、重复副本、论文回收站、题录与检索索引、人工复核、阅读笔记、稿件和证据关联。未入库的收件箱文件、登录凭据、API 密钥和模型配置不包含在内。</p>
+<p>备份是未加密的私人 ZIP。建议定期复制到另一块受保护的磁盘。恢复时将备份放回下方目录并刷新列表。</p>
+<div class="actions"><button id="openBackups">打开备份目录</button><span class="muted" id="backupLocation"></span></div>
+</div>
+<div id="progress" class="box" role="status" hidden><span id="job"></span><progress id="meter" max="100"></progress><button id="showRestored" hidden>打开恢复副本</button></div>
+<div class="row"><h2>备份记录</h2><div class="actions"><button id="openRestores">恢复副本目录</button><button id="refreshBackups">刷新列表</button></div></div>
+<p>恢复会创建可单独启动的新副本，保留当前资料。副本使用这台电脑上的 Python 环境，首次打开默认使用本地规则。</p>
+<div id="archives" class="box"></div></section>
+</main>
+<dialog id="dialog"><div class="row"><h2 id="dialogTitle"></h2><button id="close">关闭</button></div><div id="dialogBody"></div></dialog>
+</body></html>

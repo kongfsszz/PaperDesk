@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>论文写作与笔记 · 科研工作台</title>
+<link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="navigation.css"><script src="navigation.js" defer></script></head>
+<body><header id="desk-header" data-view="writing"></header>
+<main><h1 id="launch">正在连接本机工作台…</h1>
+<p hidden id="offline">请先启动论文工作台，再<a href="./论文写作.html">重新连接</a>。也可以<a href="./论文库.html">查看论文库</a>。</p></main>
+<script src="./运行数据/模型入口.js"></script><script>
+function offline(){document.getElementById('launch').textContent='工作台尚未启动';document.getElementById('offline').hidden=false}
+if(window.paperdeskEntrance){
+ const base='http://127.0.0.1:18741/',check=new Image();
+ check.onload=()=>{
+  const q=new URLSearchParams({session:window.paperdeskEntrance}),p=new URLSearchParams(location.hash.slice(1));
+  for(const key of ['notes','backup'])if(p.has(key))q.set(key,'1');
+  for(const key of ['rid','n','project','item'])if(/^\d+$/.test(p.get(key)))q.set(key,p.get(key));
+  location.replace(base+'workspace#'+q)
+ };
+ check.onerror=offline;check.src=base+'ready.svg'
+}else offline()
+</script></body></html>

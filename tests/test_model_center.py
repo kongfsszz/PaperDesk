@@ -120,21 +120,25 @@ class TestCenter(unittest.TestCase):
         origin='http://'+server.host
         with requests.Session() as s:
             s.trust_env=False
-            for route in ('/', '/review', '/research', '/library'):
+            for route in ('/', '/review', '/research', '/library','/workspace'):
                 page=s.get(origin+route)
                 self.assertEqual(page.status_code,200)
                 self.assertIn('id="desk-header"',page.text)
                 self.assertIn('navigation.js',page.text)
                 self.assertNotIn(server.nonce,page.text)
                 self.assertNotIn('example-1.pdf',page.text)
-            for route in ('/navigation.js','/navigation.css','/library.js','/library.css'):
+            for route in ('/navigation.js','/navigation.css','/library.js','/library.css','/workspace.js','/workspace.css'):
                 self.assertEqual(s.get(origin+route).status_code,200)
             for route in ('/运行数据/目录.js','/api/library','/论文库/example-1.pdf'):
                 self.assertEqual(s.get(origin+route).status_code,404)
             def call(op,**data):
                 return s.post(origin+'/api/library',json=dict(op=op,**data))
             self.assertEqual(call('catalog').status_code,403)
+            for route in ('/api/workspace','/api/backups','/api/read-preview'):
+                self.assertEqual(s.post(origin+route,json={'op':'list'}).status_code,403)
             s.headers.update({'Origin':origin,'X-Paperdesk':server.nonce})
+            self.assertEqual(s.post(origin+'/api/workspace',json={'op':'catalog'}).json()['papers'],[])
+            self.assertEqual(s.post(origin+'/api/backups',json={'op':'list'}).json()['items'],[])
             self.assertEqual(len(call('catalog').json()['rows']),3)
             self.assertTrue(call('pages',volume=0).json()['pages'])
             self.assertEqual(call('pages',volume='../').status_code,400)
