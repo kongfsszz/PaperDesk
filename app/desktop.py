@@ -155,7 +155,7 @@ def codex():
                        cwd=APP,timeout=30,check=True,creationflags=FLAGS)
     result=library_connection(DATA)
     print('连接正常。已注册',result['tools'],'个工具，可检索',result['papers'],'份已归档论文。')
-    print('在 Codex 新对话中提问，例如「查我的论文库，找出光网络的实验参数和文件页码」。')
+    print('在 Codex 新对话中提问，例如「查我的论文库，比较几篇论文的实验方法，并附上原句和文件页码」。')
 
 
 if __name__=='__main__':

@@ -197,7 +197,7 @@ function switchMode(next,go=true){
  Desk.active(mode);
  if(go){Desk.route(mode==='find'?'':mode);window.scrollTo(0,0)}
  for(const k of ['kind','unit','role','verdict','csv'])$(k).hidden=mode!=='values';
- const info={find:['跨论文检索','输入研究问题，例如光开关重构需要多长时间？','检索证据',
+ const info={find:['跨论文检索','输入研究问题，例如论文采用了哪些实验方法？','检索证据',
     pretty(all.papers)+' 份文献　·　'+pretty(all.pages)+' 页正文　·　中英文关键词与领域同义词匹配'],
   values:['科研参数证据库','搜参数名称、原文关键词或数值','查找参数',pretty(all.params)+' 条候选　·　来自 '+all.paramPapers+' 份文献　·　同一数值可在多处出现'],
   card:['论文深读','输入原题、中文题名、DOI 或文献编号','找论文',all.cards+' 份有分项摘录　·　'+(all.papers-all.cards)+' 份证据不足　·　中文深读按需生成']};
@@ -207,9 +207,9 @@ function switchMode(next,go=true){
  const bar=$('samples');bar.replaceChildren();
  if(mode==='find'){
   bar.append(el('span','试着问'));
-  for(const q of ['光纤衰减系数一般是多少？','RotorNet 的光开关重构时间是多少？','PON 传输距离是多少？'])bar.append(button(q,()=>{$('query').value=q;return load()}))
+  for(const q of ['采用了哪些实验方法？','仿真参数如何设置？','研究有哪些局限性？'])bar.append(button(q,()=>{$('query').value=q;return load()}))
  }else if(mode==='values'){
-   bar.append(button('只看已核对',()=>{$('verdict').value='已核';return load()}),button('查看重构时间',()=>{$('query').value='重构时间';$('kind').value='时间';return load()}))
+   bar.append(button('只看已核对',()=>{$('verdict').value='已核';return load()}),button('查看时间参数',()=>{$('kind').value='时间';return load()}))
  }
  if(go)load().catch(fail)
 }

@@ -326,7 +326,7 @@ async function main(){
  $('task').onchange=taskChange;$('use').onchange=target;$('send').onclick=send;$('prompt').oninput=count;
  $('example').onclick=()=>{
   if($('prompt').value&&!confirm('替换输入框当前内容？'))return;
-  $('prompt').value=$('task').value==='ask'?'请用一句话解释论文的发表年份和文件下载年份有什么区别。':'Multi-user latency synchronization algorithm for an immersive metaverse experience in optical cloud networks';
+  $('prompt').value=$('task').value==='ask'?'请用一句话解释论文的发表年份和文件下载年份有什么区别。':'A Sample Study of Reading Time Across Page Layouts';
   count()
  };
  $('copy').onclick=async()=>{
