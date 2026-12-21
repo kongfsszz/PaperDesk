@@ -1,8 +1,9 @@
-"""Opt-in, per-installation Windows shortcuts. Never ship a machine-specific .lnk."""
+"""Opt-in Windows shortcuts, using Unicode Shell links for all installation paths."""
 import ctypes
-import os
+from contextlib import contextmanager
 from pathlib import Path
-import subprocess
+import os
+import uuid
 
 
 def folder(startup):
@@ -13,61 +14,111 @@ def folder(startup):
     return Path(buf.value)
 
 
-# All paths and arguments are passed as process data, never as PowerShell expressions.
-_LINK=r"""
-$ErrorActionPreference='Stop'
-$file=$env:PD_LINK
-$sh=New-Object -ComObject WScript.Shell
-function Test-OwnedLink($item) {
-    return ($item.TargetPath -eq $env:PD_PYTHON -and
-            $item.WorkingDirectory -eq $env:PD_DIR -and
-            $item.Arguments -eq $env:PD_ARGS)
-}
-if(Test-Path -LiteralPath $file) {
-    $info=Get-Item -LiteralPath $file -Force
-    if($info.PSIsContainer -or ($info.Attributes -band [IO.FileAttributes]::ReparsePoint)) {exit 3}
-    $item=$sh.CreateShortcut($file)
-    if(-not (Test-OwnedLink $item)) {exit 3}
-    if($env:PD_ACTION -eq 'remove') {
-        Remove-Item -LiteralPath $file -ErrorAction Stop
-        if(Test-Path -LiteralPath $file) {exit 4}
-    }
-    exit 0
-}
-if($env:PD_ACTION -eq 'remove') {exit 0}
-$item=$sh.CreateShortcut($file)
-$item.TargetPath=$env:PD_PYTHON
-$item.Arguments=$env:PD_ARGS
-$item.WorkingDirectory=$env:PD_DIR
-$item.IconLocation=$env:PD_ICON
-$item.Description=$env:PD_DESC
-$item.WindowStyle=1
-$item.Save()
-if(-not (Test-Path -LiteralPath $file -PathType Leaf)) {exit 4}
-if(-not (Test-OwnedLink ($sh.CreateShortcut($file)))) {exit 4}
-"""
+def guid(value):
+    return (ctypes.c_ubyte*16).from_buffer_copy(uuid.UUID(value).bytes_le)
+
+
+def method(obj,slot,result,*args):
+    table=ctypes.cast(obj,ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    return ctypes.WINFUNCTYPE(result,ctypes.c_void_p,*args)(table[slot])
+
+
+def call(obj,slot,types,*values):
+    hr=method(obj,slot,ctypes.c_long,*types)(obj,*values)
+    if hr<0:raise OSError(f'Windows Shell 0x{hr & 0xffffffff:08X}')
+
+
+@contextmanager
+def shell_link():
+    """Own one IShellLinkW / IPersistFile pair on the calling thread."""
+    ole=ctypes.WinDLL('ole32')
+    hr=ole.CoInitializeEx(None,2)
+    # RPC_E_CHANGED_MODE means the caller has already initialized COM as MTA.
+    if hr<0 and (hr & 0xffffffff)!=0x80010106:raise OSError('Windows COM 无法初始化')
+    ptr=ctypes.c_void_p
+    link,storage=ptr(),ptr()
+    try:
+        clsid=guid('00021401-0000-0000-C000-000000000046')
+        iid=guid('000214F9-0000-0000-C000-000000000046')
+        persist=guid('0000010b-0000-0000-C000-000000000046')
+        result=ole.CoCreateInstance(clsid,None,1,iid,ctypes.byref(link))
+        if result<0:raise OSError(f'Windows Shell 0x{result & 0xffffffff:08X}')
+        call(link,0,[ptr,ptr],persist,ctypes.byref(storage))
+        yield link,storage
+    finally:
+        for obj in (storage,link):
+            if obj:method(obj,2,ctypes.c_ulong)(obj)
+        if hr>=0:ole.CoUninitialize()
+
+
+def link_values(path):
+    with shell_link() as (link,storage):
+        call(storage,5,[ctypes.c_wchar_p,ctypes.c_uint],str(path),0)  # Load, STGM_READ
+        def read(slot):
+            buf=ctypes.create_unicode_buffer(32768)
+            types=[ctypes.c_void_p,ctypes.c_int]
+            if slot==3:call(link,slot,types+[ctypes.c_void_p,ctypes.c_uint],buf,len(buf),None,0)
+            else:call(link,slot,types,buf,len(buf))
+            return buf.value
+        return Path(read(3)),Path(read(8)),read(10)
+
+
+def write_link(path,pythonw,app,arguments,startup):
+    wide=ctypes.c_wchar_p
+    with shell_link() as (link,storage):
+        call(link,20,[wide],str(pythonw))  # SetPath
+        call(link,9,[wide],str(app))       # SetWorkingDirectory
+        call(link,11,[wide],arguments)     # SetArguments
+        call(link,7,[wide],'PaperDesk · '+('登录后启动托盘和收件箱监测' if startup else '打开论文工作台首页'))
+        call(link,17,[wide,ctypes.c_int],str(app/'托盘图标'/'watch.ico'),0)
+        call(storage,6,[wide,ctypes.c_int],str(path),1)  # Save
+
+
+def link_args(app,startup):
+    mode='background' if startup else 'start'
+    return '-E -s -B -X utf8 "'+str(app/'desktop.py')+'" '+mode
+
+
+def matches(path,pythonw,app,args):
+    executable,working,arguments=link_values(path)
+    # The Shell can expand 8.3 aliases even when the calling process used a short TEMP path.
+    return (arguments==args and executable.resolve()==pythonw.resolve()
+            and working.resolve()==app.resolve())
+
+
+def link_status(app,pythonw,directory,startup):
+    target=directory/'PaperDesk.lnk'
+    if not os.path.lexists(target):return 'off'
+    if target.is_symlink() or not target.is_file() or target.lstat().st_file_attributes & 0x400:
+        return 'other'
+    try:
+        owned=matches(target,pythonw,app,link_args(app,startup))
+    except OSError:return 'other'
+    return 'on' if owned else 'other'
 
 
 def set_link(app,pythonw,directory,*,startup,enable):
     target=directory/'PaperDesk.lnk'
-    mode='background' if startup else 'start'
-    if enable and (not pythonw.is_file() or not (app/'desktop.py').is_file()):
-        raise RuntimeError('请先运行 01_安装环境.cmd。')
-    if enable:directory.mkdir(parents=True,exist_ok=True)
-    if not directory.is_dir():return target
-    if target.is_symlink():raise RuntimeError('已存在同名链接，未修改。')
-    args='-E -s -B -X utf8 "'+str(app/'desktop.py')+'" '+mode
-    env=dict(os.environ,PD_LINK=str(target),PD_PYTHON=str(pythonw),PD_DIR=str(app),
-             PD_ARGS=args,PD_ACTION='create' if enable else 'remove',
-             PD_ICON=str(app/'托盘图标'/'watch.ico')+',0',
-             PD_DESC='PaperDesk · '+('登录后启动托盘和收件箱监测' if startup else '打开论文工作台首页'))
-    shell=Path(os.environ['SystemRoot'])/'System32'/'WindowsPowerShell'/'v1.0'/'powershell.exe'
-    result=subprocess.run([str(shell),'-NoLogo','-NoProfile','-NonInteractive','-Command',_LINK],
-                          env=env,timeout=30,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
-    if result.returncode==3:
+    status=link_status(app,pythonw,directory,startup)
+    if status=='other':
         raise RuntimeError('同名快捷方式不属于本次安装，已保留。请先核对 '+str(target))
-    if result.returncode:
-        raise RuntimeError('快捷方式设置失败，请检查 Windows 脚本权限和文件夹写入权限。')
+    if enable and status=='off':
+        if not pythonw.is_file() or not (app/'desktop.py').is_file():
+            raise RuntimeError('请先运行 01_安装环境.cmd。')
+        directory.mkdir(parents=True,exist_ok=True)
+        # Rename on Windows fails rather than overwriting a concurrently created link.
+        tmp=directory/('PaperDesk-'+uuid.uuid4().hex+'.lnk')
+        try:
+            args=link_args(app,startup)
+            write_link(tmp,pythonw,app,args,startup)
+            if not matches(tmp,pythonw,app,args):
+                raise RuntimeError('快捷方式校验失败，请检查安装路径。')
+            tmp.rename(target)
+        finally:tmp.unlink(missing_ok=True)
+    elif not enable and status=='on':
+        target.unlink()
+    if link_status(app,pythonw,directory,startup)!=('on' if enable else 'off'):
+        raise RuntimeError('无法确认快捷方式的状态，请检查文件夹权限。')
     return target
 
 
