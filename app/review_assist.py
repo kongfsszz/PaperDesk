@@ -1,10 +1,10 @@
 """Read-only review of one pending item. Never let a model write to the catalog."""
 from contextlib import closing
 import json
-import os
 import re
 import threading
 
+import explorer_window
 from archive import snapshot
 from citations import DOI, crossref_matches, doi
 from duplicate_review import identify, is_wait, normalized, valid_path
@@ -138,7 +138,7 @@ def examine(store, fields, pages, matches):
 def inspect_pending(state, data, progress=lambda stage: None):
     meta, path, snap = pending(state, data)
     if data['op'] == 'folder':
-        os.startfile(str(path.parent))
+        explorer_window.show(path,select=True)
         return dict(opened=True)
     check(data.get('confirm') is True and data.get('mode') in ('ai','lookup'), '请明确选择审核方式。')
     use_ai = data['mode'] == 'ai'

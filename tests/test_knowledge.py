@@ -94,9 +94,9 @@ class LibraryTest(unittest.TestCase):
             self.assertTrue(library('health')['health']['errors'][0]['supplement'])
             self.assertEqual(library('inbox-preview',name=name),source)
             with self.assertRaises(Problem):library('inbox-preview',name='../example.pdf')
-            with patch('supplements.subprocess.Popen') as proc:
+            with patch('explorer_window.show') as show:
                 library('inbox-show',name=name)
-                self.assertEqual(proc.call_args.args[0][-1],str(supplement))
+                show.assert_called_once_with(supplement,select=True)
             plan=library('supplement-check',name=name)
             self.assertEqual(plan['id'],1)
             with self.assertRaises(Problem):library('supplement-attach',**plan)

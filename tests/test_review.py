@@ -176,9 +176,9 @@ class ReviewTest(unittest.TestCase):
             with self.assertRaises(Problem):self.op('assist',**dict(args,**change))
         session.assert_not_called()
         invoke.assert_not_called()
-        with patch('review_assist.os.startfile') as start:
+        with patch('explorer_window.show') as start:
             self.op('folder')
-            start.assert_called_once_with(str(self.src.parent))
+            start.assert_called_once_with(self.src,select=True)
         get=session.return_value.__enter__.return_value.get
         resp=get.return_value
         resp.status_code=200

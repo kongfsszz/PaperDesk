@@ -3,8 +3,8 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
-import subprocess
 
+import explorer_window
 import fitz
 from archive import Archive, catalog_write, regular, snapshot
 from duplicate_review import normalized, records, valid_path
@@ -125,7 +125,7 @@ def dispatch(state,data):
         return attach(state,data),JSON
     path=inbox_file(state,data.get('name'))
     if op=='inbox-show':
-        subprocess.Popen([str(Path(os.environ['SystemRoot'])/'explorer.exe'),'/select,',str(path)])
+        explorer_window.show(path,select=True)
         return dict(opened=True),JSON
     if op=='inbox-preview':
         check(path.suffix.lower()=='.pdf','请在文件夹中查看此格式。')

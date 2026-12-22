@@ -159,10 +159,10 @@ class TestCenter(unittest.TestCase):
             self.assertEqual(call('original',rid=1).content,(root/'论文库/example-1.pdf').read_bytes())
             (root/'论文库/example-1.pdf').write_bytes(b'changed fixture')
             self.assertEqual(call('original',rid=1).status_code,400)
-            with patch('library_view.os.startfile',create=True) as opened:
+            with patch('explorer_window.show') as opened:
                 for key,folder in [('inbox','00_收件箱'),('archive','论文库'),('duplicates','重复下载')]:
                     self.assertEqual(call('folder',key=key).status_code,200)
-                    opened.assert_called_with(str(root/folder))
+                    opened.assert_called_with(root/folder)
                 self.assertEqual(call('folder',key='../').status_code,400)
                 self.assertEqual(opened.call_count,3)
 

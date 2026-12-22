@@ -6,6 +6,7 @@ from pathlib import Path
 import threading
 import uuid
 from collections import deque
+import explorer_window
 
 TITLE = '论文归档助手'
 WINDOW_CLASS = 'Paperdesk.Archive.Notification'
@@ -212,6 +213,8 @@ class ArchiveTray:
                 return
             self.stopping = True
             self.update()
+        elif command in (3,4):
+            explorer_window.show(self.root/LINKS[command][1])
         elif command in LINKS:
             os.startfile(str(self.root/LINKS[command][1]))
 

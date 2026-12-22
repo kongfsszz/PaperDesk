@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 
+import explorer_window
 from providers import Problem
 
 FOLDERS = {'archive': '论文库', 'inbox': '00_收件箱', 'duplicates': '重复下载'}
@@ -29,7 +30,7 @@ def open_folder(root, key):
     if (target.resolve(strict=True) != target or not target.is_dir()
             or getattr(target.lstat(), 'st_file_attributes', 0) & 0x400):
         raise Problem('本机目录不可用。')
-    os.startfile(str(target))
+    explorer_window.show(target)
 
 
 def original(state, rid):

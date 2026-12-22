@@ -30,7 +30,8 @@ class NotificationTest(unittest.TestCase):
 
     def test_click_menu_and_keyboard(self):
         self.icon.version4=True
-        with patch.object(tray.os,'startfile') as start,patch.object(self.icon,'_menu') as menu:
+        with patch.object(tray.os,'startfile') as start,patch.object(self.icon,'_menu') as menu, \
+             patch('explorer_window.show') as show:
             self.icon._proc(77,tray.WM_TRAY,0,(1<<16)|tray.WM_LBUTTONDBLCLK)
             start.assert_called_once_with(str(self.root/'首页.html'))
             self.icon._proc(77,tray.WM_TRAY,0,(1<<16)|tray.WM_CONTEXTMENU)
@@ -39,9 +40,11 @@ class NotificationTest(unittest.TestCase):
             self.assertEqual(start.call_count,2)
             for k,(_,leaf) in tray.LINKS.items():
                 self.icon._action(k)
-                start.assert_called_with(str(self.root/leaf))
                 if leaf.endswith('.html'):
+                    start.assert_called_with(str(self.root/leaf))
                     self.assertTrue((Path(tray.__file__).parent/leaf).is_file())
+                else:
+                    show.assert_called_with(self.root/leaf)
 
     def test_stop_uses_normal_flag(self):
         with patch.object(tray,'post'):
