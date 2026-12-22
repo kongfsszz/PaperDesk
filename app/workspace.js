@@ -245,12 +245,7 @@ $('number').onchange=run(()=>turn(Number($('number').value)));
 $('number').onkeydown=e=>{if(e.key==='Enter')$('number').blur()};
 click('zoom',()=>{const big=$('canvas').classList.toggle('large');val('zoom',big?'适合宽度':'放大')});
 click('textMode',()=>{asText=!asText;return renderPage()});
-click('openOriginal',async()=>{
- const file=await api({rid:paper.id},'paper'),url=URL.createObjectURL(file),a=el('a');
- a.href=url+(paper.format==='PDF'?'#page='+page:'');a.target='_blank';a.rel='noopener';
- if(paper.format!=='PDF')a.download=paper.file.split('/').pop();
- a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
-});
+click('openOriginal',()=>Desk.openOriginal(paper.id));
 function selectedText(){
  const s=getSelection();
  if(!s.rangeCount||!$('pageText').contains(s.anchorNode)||!$('pageText').contains(s.focusNode)||!s.toString().trim())throw Error('请在左侧原文中选中一段文字。');

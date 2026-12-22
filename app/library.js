@@ -9,18 +9,11 @@ function internal(label,key,hash=''){
  const a=make('a',label);a.href=Desk.url(key)+hash;return a
 }
 function original(label,r,n){
- const hash=n?'#page='+n:'';
- if(Desk.file)return link(label,r.path.split('/').map(encodeURIComponent).join('/')+hash);
- const btn=make('button',label,'original-link');btn.type='button';
- btn.onclick=async()=>{
-  btn.disabled=true;
-  try{
-   const content=await Desk.library({op:'original',rid:r.id},true),url=URL.createObjectURL(content);
-   const a=link(label,url+hash);
-   if(content.type!=='application/pdf')a.download=r.path.split('/').pop();
-   a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
-  }catch(e){alert(e.message||'未能读取原件。')}finally{btn.disabled=false}
- };
+ if(Desk.file)return link(label,r.path.split('/').map(encodeURIComponent).join('/')+(n?'#page='+n:''));
+ if(n&&r.status==='已归档')return internal(label,'writing','#notes&rid='+r.id+'&n='+n);
+ if(n&&r.kind==='PDF')return fileButton(label,()=>localPdf({op:'original',rid:r.id},n),'original-link');
+ const btn=fileButton(label,()=>Desk.openOriginal(r.id),'original-link');
+ btn.title='用 Windows 默认阅读器打开本地原件';
  return btn
 }
 function loadChunk(group){
@@ -84,9 +77,9 @@ function fileButton(label,fn,cls=''){
  };
  return button
 }
-async function localPdf(payload){
+async function localPdf(payload,page){
  const content=await Desk.library(payload,true),url=URL.createObjectURL(content);
- link('查看 PDF',url).click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+ link('查看 PDF',url+(page?'#page='+page:'')).click();setTimeout(()=>URL.revokeObjectURL(url),180000)
 }
 function confirmFile(title,lines,label,task,danger=false){
  const dlg=make('dialog',undefined,'file-dialog'),bar=make('div',undefined,'controls');
@@ -446,7 +439,12 @@ async function refresh(first=false){
  if(polling)return;
  polling=true;
  try{
-  if(Desk.file)await offlineSnapshot('状态').catch(()=>{window.libraryHealth=null});
+  if(Desk.file){
+   await offlineSnapshot('状态').catch(()=>{window.libraryHealth=null});
+   if(first&&!location.hash&&window.libraryHealth?.active){
+    location.replace('./首页.html#library');return
+   }
+  }
   else if(!first)window.libraryHealth=(await Desk.library({op:'health'})).health;
   if(first||!stamp||window.libraryHealth?.revision!==revision)await catalog();
   updateHealth()

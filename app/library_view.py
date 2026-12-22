@@ -33,17 +33,35 @@ def open_folder(root, key):
     explorer_window.show(target)
 
 
-def original(state, rid):
+def original(state, rid, *, launch=False):
     from paper_review import get_db
     from duplicate_review import valid_path
+    from source_probe import fingerprint
+    if type(rid) is not int or rid <= 0:
+        raise Problem('请先选择论文库中的文献。')
     with closing(get_db(state)) as db:
         row = db.execute('SELECT path,info,digest FROM records WHERE id=? AND pending=0', (rid,)).fetchone()
     if not row:
         raise Problem('原件已移出论文库，请刷新后再试。')
-    path = valid_path(state.parent, {'path': row[0], 'm': json.loads(row[1])})
-    content = path.read_bytes()
-    if hashlib.sha256(content).hexdigest() != row[2]:
+    try:
+        path = valid_path(state.parent, {'path': row[0], 'm': json.loads(row[1])})
+        if launch:
+            digest = fingerprint(path)
+        else:
+            content = path.read_bytes()
+            digest = hashlib.sha256(content).hexdigest()
+    except (OSError, ValueError) as exc:
+        raise Problem('本地原件已移走或无法读取，请核对文件位置后重试。') from exc
+    if digest != row[2]:
         raise Problem('原件已经变化，请核对后再打开。')
+    if launch:
+        # Only a catalogued PDF/CAJ can reach the system reader. Never launch a client-supplied path.
+        try:
+            os.startfile(str(path))
+        except OSError as exc:
+            kind = path.suffix[1:].upper()
+            raise Problem(f'无法打开本地 {kind} 原件，请检查 Windows 的默认阅读器和文件权限。') from exc
+        return {'opened': True}, JSON
     return content, 'application/pdf' if path.suffix.lower() == '.pdf' else 'application/octet-stream'
 
 
@@ -59,6 +77,8 @@ def dispatch(state, data):
         if op == 'folder':
             open_folder(state.parent, data['key'])
             return {'opened': True}, JSON
+        if op == 'open-original':
+            return original(state, data.get('rid'), launch=True)
         if op == 'original':
             return original(state, int(data['rid']))
         if op == 'examples':

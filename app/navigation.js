@@ -46,6 +46,9 @@ const Desk=(()=>{
   if(!response.ok)throw Error((await response.json()).error||'无法打开，请稍后重试。');
   return binary?response.blob():response.json()
  }
+ function openOriginal(rid){
+  return library({op:'open-original',rid})
+ }
  function folder(key){
   if(file)return;
   library({op:'folder',key}).catch(e=>alert(e.message||'无法打开目录，请检查本机服务。'))
@@ -67,5 +70,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,initial,ticket,file,url,library,folder,nav}
+ return {active,route,listen,initial,ticket,file,url,library,openOriginal,folder,nav}
 })();

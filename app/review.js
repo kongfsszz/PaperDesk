@@ -31,10 +31,11 @@ function dialog(title,preview=false){
 $('close').onclick=()=>$('modal').close();
 function clearPreview(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];viewID++}
 $('modal').onclose=clearPreview;
-async function openPaper(d,n=1){
+async function openPaper(d,n){
+ if(!n||d.kind!=='PDF')return Desk.openOriginal(d.id);
  const doc=await request({rid:d.id},'paper'),url=URL.createObjectURL(doc);
- const a=make('a');a.href=url+(d.kind==='PDF'?'#page='+n:'');a.rel='noopener';a.target='_blank';
- if(d.kind!=='PDF')a.download=d.fileName;a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+ const a=make('a');a.href=url+'#page='+n;a.rel='noopener';a.target='_blank';
+ a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
 }
 function pairView(a,b,match){
  const v=match.visual||{},body=dialog('并排核对原文',true);
@@ -52,7 +53,7 @@ function pairView(a,b,match){
   sheets.replaceChildren();
   await Promise.all([a,b].map(async d=>{
    const part=make('section'),row=make('div',undefined,'row'),area=make('div',undefined,'sheet');
-   row.append(make('b',(d.id===a.id?'当前文献 ':'对照文献 ')+d.id+' · '+d.status),button(d.kind==='PDF'?'打开原件 ↗':'获取 CAJ',()=>openPaper(d,n),'link'));
+   row.append(make('b',(d.id===a.id?'当前文献 ':'对照文献 ')+d.id+' · '+d.status),button(d.kind==='PDF'?'打开原件 ↗':'打开 CAJ ↗',()=>openPaper(d,n),'link'));
    part.append(row,make('p',(d.sources.join('、')||d.source)+'　·　'+(d.original||d.fileName),'sub'),area);sheets.append(part);
    if(d.kind!=='PDF'){area.textContent='CAJ 请用对应阅读器打开原件。';return}
    if(d.pages&&n>+d.pages){area.textContent='此版本没有这一页。';return}
@@ -308,7 +309,7 @@ function reader(){
  const h=make('section',undefined,'heading'),r=make('div',undefined,'row');
  const label=make('div',undefined,'wrap');label.append(badge('文献 '+d.id),tag(d),make('span',d.topic+' · '+(d.pages||'未知')+' 页','sub'));
  r.append(label);
- if(!bin)r.append(button(d.kind==='PDF'?'打开原文 ↗':'获取 CAJ 原文',()=>openPaper(d)));
+ if(!bin)r.append(button(d.kind==='PDF'?'打开原文 ↗':'打开 CAJ 原文 ↗',()=>openPaper(d)));
  h.append(r,make('h2',d.zh),make('p',d.title,'sub'));box.append(h);
  if(bin){
   const t=make('div',undefined,'box');

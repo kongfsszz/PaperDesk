@@ -30,9 +30,9 @@ function docTitle(doc){
  return a
 }
 async function openPDF(p,n){
+ if(p.format!=='PDF'||!n)return Desk.openOriginal(p.id);
  const b=await api({rid:p.id},true),url=URL.createObjectURL(b);
- const a=el('a');a.href=url+(p.format==='PDF'?'#page='+n:'');a.target='_blank';a.rel='noopener';
- if(p.format!=='PDF')a.download=p.file.split('/').pop();
+ const a=el('a');a.href=url+'#page='+n;a.target='_blank';a.rel='noopener';
  a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
 }
 function sourceText(h){
@@ -42,7 +42,7 @@ function sourceText(h){
 async function page(h){
  const v=await api({op:'page',rid:h.rid,page:h.page,sid:h.sid});
  const a=show('文献 '+v.paper.id+'　/　文件第 '+v.page+' 页');
- a.append(el('h3',v.paper.zh),el('p',v.paper.title,'small'),button(v.paper.format==='PDF'?'打开原 PDF ↗':'获取 CAJ 原文',()=>openPDF(v.paper,v.page)));
+ a.append(el('h3',v.paper.zh),el('p',v.paper.title,'small'),button(v.paper.format==='PDF'?'打开原 PDF ↗':'打开 CAJ 原文 ↗',()=>openPDF(v.paper,v.page)));
  const t=el('div',undefined,'page'),mark=el('mark',v.quote);
  t.append(v.text.slice(0,v.offset),mark,v.text.slice(v.offset+v.quote.length));a.append(t);
  requestAnimationFrame(()=>mark.scrollIntoView({block:'center'}))
@@ -51,7 +51,7 @@ function refs(h){
  const p=h.paper||all.list.find(d=>d.id===h.rid),a=el('div',undefined,'refrow');
  const b=el('div',undefined,'actions');
  b.append(button('本页笔记',()=>{location.href=Desk.url('writing')+'#notes&rid='+p.id+'&n='+h.page}));
- b.append(button('第 '+h.page+' 页上下文',()=>page(h)),button(p.format==='PDF'?'打开 PDF ↗':'获取 CAJ',()=>openPDF(p,h.page)),button('复制引文与出处',async t=>{
+ b.append(button('第 '+h.page+' 页上下文',()=>page(h)),button(p.format==='PDF'?'打开 PDF ↗':'打开 CAJ ↗',()=>openPDF(p,h.page)),button('复制引文与出处',async t=>{
    try{await navigator.clipboard.writeText(sourceText(h));t.textContent='已复制'}catch{const x=el('textarea');x.value=sourceText(h);show('复制引文').append(x);x.select()}
  }));
  a.append(el('span',(h.ref?'['+h.ref+']　':'')+h.tag+' · '+p.format+' 第 '+h.page+' 页','small'),b);return a
@@ -73,7 +73,7 @@ function renderAI(v,card=false){
 }
 function check(h,m){
  const a=show('复核参数 · '+m.literal);
- a.append(el('h3',h.paper.zh),highlight(h.quote,m.literal),el('p','文件第 '+h.page+' 页。请对照原件，写明条件、参数用途或排除原因。','small'),button(h.paper.format==='PDF'?'查看 PDF 原件 ↗':'获取 CAJ',()=>openPDF(h.paper,h.page)));
+ a.append(el('h3',h.paper.zh),highlight(h.quote,m.literal),el('p','文件第 '+h.page+' 页。请对照原件，写明条件、参数用途或排除原因。','small'),button(h.paper.format==='PDF'?'查看 PDF 原件 ↗':'打开 CAJ ↗',()=>openPDF(h.paper,h.page)));
  const input=el('textarea');input.maxLength=450;input.value=m.note;input.rows=3;input.placeholder='填写适用条件或修正说明';
  const buttons=el('div',undefined,'actions');
  for(const label of ['已核','待核','排除'])buttons.append(button(label,async()=>{

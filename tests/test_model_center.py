@@ -134,6 +134,9 @@ class TestCenter(unittest.TestCase):
             def call(op,**data):
                 return s.post(origin+'/api/library',json=dict(op=op,**data))
             self.assertEqual(call('catalog').status_code,403)
+            with patch('library_view.os.startfile') as opened:
+                self.assertEqual(call('open-original',rid=1).status_code,403)
+                opened.assert_not_called()
             for route in ('/api/workspace','/api/backups','/api/read-preview','/api/desktop'):
                 self.assertEqual(s.post(origin+route,json={'op':'list'}).status_code,403)
             s.headers.update({'Origin':origin,'X-Paperdesk':server.nonce})
@@ -156,8 +159,19 @@ class TestCenter(unittest.TestCase):
             self.assertEqual(len(call('catalog').json()['rows']),3)
             self.assertTrue(call('pages',volume=0).json()['pages'])
             self.assertEqual(call('pages',volume='../').status_code,400)
-            self.assertEqual(call('original',rid=1).content,(root/'论文库/example-1.pdf').read_bytes())
-            (root/'论文库/example-1.pdf').write_bytes(b'changed fixture')
+            paper=root/'论文库/example-1.pdf'
+            pdf=call('original',rid=1)
+            self.assertEqual(pdf.content,paper.read_bytes())
+            self.assertEqual(pdf.headers['Content-Type'],'application/pdf')
+            with patch('library_view.os.startfile') as opened:
+                self.assertEqual(call('open-original',rid=1).json(),{'opened':True})
+                opened.assert_called_once_with(str(paper))
+                opened.reset_mock()
+                for data in ({'path':'unknown.pdf'},{'rid':True},{'rid':-1},{'rid':999}):
+                    self.assertEqual(call('open-original',**data).status_code,400)
+                paper.write_bytes(b'changed fixture')
+                self.assertEqual(call('open-original',rid=1).status_code,400)
+                opened.assert_not_called()
             self.assertEqual(call('original',rid=1).status_code,400)
             with patch('explorer_window.show') as opened:
                 for key,folder in [('inbox','00_收件箱'),('archive','论文库'),('duplicates','重复下载')]:

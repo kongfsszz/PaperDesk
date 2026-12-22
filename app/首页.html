@@ -7,10 +7,15 @@
 <body>正在打开科研工作台…　<a href="./论文库.html#home">离线查看</a>
 <script src="./运行数据/模型入口.js"></script>
 <script>
-const local='http://127.0.0.1:18741/',fallback=()=>location.replace('./论文库.html#home');
+const local='http://127.0.0.1:18741/',library=location.hash==='#library';
+const fallback=()=>location.replace('./论文库.html'+(library?'#offline':'#home'));
 if(window.paperdeskEntrance){
  const ready=new Image();
- ready.onload=()=>location.replace(local+'library#'+new URLSearchParams({home:'1',session:window.paperdeskEntrance}));
+ ready.onload=()=>{
+  const params=new URLSearchParams({session:window.paperdeskEntrance});
+  if(!library)params.set('home','1');
+  location.replace(local+'library#'+params)
+ };
  ready.onerror=fallback;ready.src=local+'ready.svg'
 }else fallback()
 </script></body></html>

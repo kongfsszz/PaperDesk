@@ -43,7 +43,7 @@ class Handler(BaseHTTPRequestHandler):
         if isinstance(payload,dict):
             payload=json.dumps(payload,ensure_ascii=False).encode("utf-8")
         self.send_response(code)
-        self.send_header("Content-Type", kind+"; charset=utf-8")
+        self.send_header("Content-Type", kind+"; charset=utf-8" if kind.startswith("text/") or kind=="application/json" else kind)
         self.send_header("Content-Length",str(len(payload)))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
