@@ -40,6 +40,12 @@ THESIS=re.compile(r'(?:博|硕)士(?:专业)?学位论文|[博硕]士研究生(?
 PAPER=re.compile(r'\b(?:IEEE|Optica Publishing|Elsevier|Springer|ACM|Research Article|Optical Society of America|USENIX|Research Paper|Research Letter|technical paper|Proceedings of|open access|received.{0,30}accepted)\b|arXiv[: ]|中国光学|光通信研究|光电子|收稿日期|文献标识码|中图分类号|基金项目|光学学报|通信学报',re.I)
 NOFILE=re.compile(r'^(?:readme|manual|syllabus|通知|表格|附件\d{0,2}[- ：.])|产品说明书|使用手册|实习报告|标准草案|征求意见稿|审稿意见|评阅书|课程大纲|课程设计|实验报告|开题报告|中期检查|招标文件|操作指南|工作报告|简报|个人陈述|自我介绍|奖学金|招聘简章|采购清单|简历|报告模板|项目申报|专利申请|评审意见|合同|参会指南|参会手册|会议日程|电子回单|会议议程|产品手册|考试大纲|考试须知|个人信息',re.I)
 DOI=re.compile(r'(?<!\d)10\.\d{4,9}/[-A-Za-z0-9_./():;+]+',re.I)
+SUPPLEMENT=re.compile(r'\b(?:supplementary|supplemental|supporting)\s+(?:information|material[s]?|data|appendix|file[s]?)\b|\bMOESM\d+\b|补充(?:信息|材料|资料|数据)|支持信息',re.I)
+
+def is_supplement(name,first=''):
+    label=norm(name).replace('_',' ').replace('-',' ')
+    return bool(SUPPLEMENT.search(label) or SUPPLEMENT.search(norm(first)[:150]))
+
 def doi_for(text,sub):
     for source in [sub,text[:1900],'\n'.join(x for x in text.splitlines() if re.search('doi|digital object|doi.org',x,re.I))]:
         match=DOI.search(source)
@@ -121,6 +127,8 @@ def inspect(path, source='收件箱', historical=False):
                 alt,_=title_for(page,{})
                 if alt:title,ts=alt,'首页排版推测'
             compact=norm(first)
+            if not historical and is_supplement(path.name,first):
+                return stop('检测到补充材料，可关联主论文','other')
             thesis=bool(THESIS.search(compact[:1300]))
             if thesis or not title:
                 stem=re.sub(r'(?:[_＿][\u4e00-\u9fff]{2,5})?(?:\s*\(\d+\))?$','',p.stem).replace('_',' ')

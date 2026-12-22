@@ -49,6 +49,12 @@ def original(state, rid):
 def dispatch(state, data):
     op = data.get('op')
     try:
+        if op in ('copy-check','copy-trash'):
+            from paper_review import handle
+            return handle(state, data), JSON
+        if op in ('inbox-show','inbox-preview','supplement-check','supplement-attach','supplement-open'):
+            from supplements import dispatch as supplements
+            return supplements(state, data)
         if op == 'folder':
             open_folder(state.parent, data['key'])
             return {'opened': True}, JSON
@@ -58,7 +64,19 @@ def dispatch(state, data):
             path = Path(__file__).resolve().with_name('library_examples.js')
             return {'rows': snapshot(path, 'paperExamples')}, JSON
         if op in ('catalog', 'health'):
-            value = {'health': snapshot(state/'状态.js', 'libraryHealth', {})}
+            health = snapshot(state/'状态.js', 'libraryHealth', {})
+            health['fileActions'] = True
+            if health.get('errors'):
+                from source_probe import is_supplement
+                # A move from the UI can precede the next watcher heartbeat.
+                old=health['errors']
+                health['errors']=[e for e in old if Path(e['name']).name==e['name']
+                                  and (state.parent/'00_收件箱'/e['name']).is_file()]
+                health['waiting']=max(0,health.get('waiting',0)-len(old)+len(health['errors']))
+                for error in health['errors']:
+                    if is_supplement(error['name']) or '补充材料' in error['error']:
+                        error['supplement'] = True
+            value = {'health': health}
             if op == 'catalog':
                 value.update(rows=snapshot(state/'目录.js', 'libraryRows', []),
                              inbox=str(state.parent/FOLDERS['inbox']) + os.sep)

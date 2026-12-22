@@ -120,7 +120,8 @@ def choose_dst(app,d,action,meta):
         dst=root/'论文回收站'/str(d['id'])/('原文'+src.suffix.lower())
     elif action=='restore':
         before=Path(meta['removed']['original'])
-        check(before.parts[0]=='论文库' and '..' not in before.parts and ':' not in str(before) and before.suffix.lower()==src.suffix.lower(),'原位置异常。')
+        area='重复下载' if meta['status']=='重复下载' else '论文库'
+        check(len(before.parts)>=2 and before.parts[0]==area and '..' not in before.parts and ':' not in str(before) and before.suffix.lower()==src.suffix.lower(),'原位置异常。')
         dst=root/before
     else:
         if all(meta.get(k)==d['m'].get(k) for k in ('zh','topic','venue','year')) and not meta.get('manuscript'):
@@ -195,6 +196,25 @@ def record_change(app,d,action,src,dst,meta,plan):
     except OSError:pass
     return rel
 
+def copy_pair(root,docs,rid):
+    """Never offer removal on a shared title, DOI or stored filename alone."""
+    copy=docs.get(rid)
+    check(copy and not copy['pending'] and copy['m'].get('status')=='重复下载','这份副本已不在重复下载中，请刷新。')
+    src=valid_path(root,copy)
+    check(fingerprint(src)==copy['digest'],'下载副本内容已变化，请先人工核对。')
+    for other in docs.values():
+        if other['pending'] or other['digest']!=copy['digest'] or other['m'].get('status') not in ('已归档','待确认'):
+            continue
+        try:
+            kept=valid_path(root,other)
+            if src.samefile(kept) or fingerprint(kept)!=copy['digest']:continue
+        except (ValueError,OSError):
+            continue
+        return dict(id=rid,rev=copy['rev'],path=copy['path'],keepId=other['id'],keepRev=other['rev'],
+                    keepPath=other['path'],keepStatus=other['m']['status'],signature=copy['digest'][:12])
+    raise Problem('未找到内容完全相同且能正常读取的库内原件。已保留副本，请检查原件位置。')
+
+
 def operate(state,data):
     op=data.get('op')
     if op=='list':return queue(state)
@@ -203,24 +223,32 @@ def operate(state,data):
         from review_assist import inspect_pending
         return inspect_pending(state,data)
     rid=data.get('id')
-    check(type(rid) is int and rid>0 and op in ('save','prepare','trash','restore'),'请指定一篇文献。')
+    check(type(rid) is int and rid>0 and op in ('save','prepare','trash','restore','copy-check','copy-trash'),'请指定一篇文献。')
     root=state.parent.resolve()
     with catalog_write(root),closing(get_db(state)) as db:
-        d=records(db).get(rid)
+        docs=records(db)
+        d=docs.get(rid)
+        if op in ('copy-check','copy-trash'):
+            pair=copy_pair(root,docs,rid)
+            if op=='copy-check':return pair
+            check(data.get('keepId')==pair['keepId'] and data.get('keepRev')==pair['keepRev']
+                  and data.get('confirmation')=='删除副本 '+str(rid),'保留件或确认信息已变化，请重新核对。')
         check(d and d['rev']==data.get('rev'),'题录已变更，请刷新核对清单。')
-        check((op=='restore' and d['pending']==2) or (op!='restore' and is_wait(d)),'当前状态不允许此操作。')
+        check(op=='copy-trash' or (op=='restore' and d['pending']==2) or (op!='restore' and is_wait(d)),'当前状态不允许此操作。')
         if op=='prepare':
             links,skipped=link_plan(root,d,'trash')
             return dict(count=len(links),skipped=skipped,name=Path(d['path']).name,id=rid)
         if op=='trash':
             check(data.get('confirmation')=='删除 '+str(rid),'请核实删除的文件编号。')
         if op=='restore':check(data.get('confirmation')=='还原 '+str(rid),'请选择要还原的文件。')
+        if op=='copy-trash':op='trash'
         meta=revised(d['m'],data.get('choice')) if op=='save' else d['m'].copy()
         app=Archive(root)
         try:
             src,dst=choose_dst(app,d,op,meta)
-            plan,skipped=link_plan(root,d,op) if src!=dst else ([],0)
-            if op=='trash':
+            copy=meta.get('status')=='重复下载'
+            plan,skipped=link_plan(root,d,op) if src!=dst and not copy else ([],0)
+            if op=='trash' and not copy:
                 check(data.get('links')==len(plan),'关联的快捷方式数量已改变，请重新检查。')
             path=record_change(app,d,op,src,dst,meta,plan)
             warning=''

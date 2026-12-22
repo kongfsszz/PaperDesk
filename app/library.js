@@ -76,6 +76,79 @@ if(!Desk.file){
 }
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(path);$('copy').textContent='已复制'}catch{let r=document.createRange();r.selectNodeContents($('folder'));getSelection().removeAllRanges();getSelection().addRange(r);$('copy').textContent='按 Ctrl+C'}};
 let toastSeen=0,toastClock;
+function fileButton(label,fn,cls=''){
+ const button=make('button',label,cls);button.type='button';
+ button.onclick=async()=>{
+  button.disabled=true;
+  try{await fn()}catch(e){alert(e.message||'请刷新目录后重试。')}finally{button.disabled=false}
+ };
+ return button
+}
+async function localPdf(payload){
+ const content=await Desk.library(payload,true),url=URL.createObjectURL(content);
+ link('查看 PDF',url).click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+}
+function confirmFile(title,lines,label,task,danger=false){
+ const dlg=make('dialog',undefined,'file-dialog'),bar=make('div',undefined,'controls');
+ const cancel=make('button','取消');cancel.onclick=()=>dlg.close();
+ const accept=fileButton(label,async()=>{
+  cancel.disabled=true;
+  try{await task();dlg.close()}finally{cancel.disabled=false}
+ },danger?'remove-copy':'pri');
+ dlg.oncancel=e=>{if(accept.disabled)e.preventDefault()};
+ dlg.onclose=()=>dlg.remove();
+ bar.append(cancel,accept);
+ dlg.append(make('h2',title),...lines.map(line=>make('p',line)),bar);
+ document.body.append(dlg);dlg.showModal();cancel.focus()
+}
+async function checkCopy(r){
+ const plan=await Desk.library({op:'copy-check',id:r.id});
+ confirmFile('只删除这份下载副本？',[
+  '保留文献 '+plan.keepId+'（'+plan.keepStatus+'）　'+plan.keepPath,
+  '移入回收站的副本 '+plan.id+'　'+plan.path,
+  '两份文件的 SHA-256 完全相同。主论文及其笔记不会改变。可在“核对与查重 → 回收站”还原副本。'
+ ],'移至论文回收站',async()=>{
+  const result=await Desk.library({op:'copy-trash',id:plan.id,rev:plan.rev,keepId:plan.keepId,keepRev:plan.keepRev,confirmation:'删除副本 '+plan.id});
+  await catalog();updateHealth();
+  fileNotice(result.warning||'已保留文献 '+plan.keepId+'，副本 '+plan.id+' 已移入论文回收站。',true)
+ },true)
+}
+function fileNotice(message,recover=false){
+ const box=$('fileNotice');box.hidden=false;box.replaceChildren(make('span',message));
+ if(recover)box.append(internal('查看回收站','review','#trash'));
+ box.append(fileButton('知道了',()=>{box.hidden=true},'original-link'))
+}
+async function attachSupplement(name){
+ const plan=await Desk.library({op:'supplement-check',name});
+ confirmFile('将补充材料放在这篇论文旁边？',[
+  '首页原题匹配文献 '+plan.id+'　'+plan.zh,
+  plan.title,
+  '这份 '+plan.pages+' 页的 PDF 将从收件箱移到 '+plan.path,
+  '材料关联到主论文，不单独计入文献数量。'
+ ],'确认关联并移动',async()=>{
+  const saved=await Desk.library({op:'supplement-attach',name,id:plan.id,rev:plan.rev,path:plan.path,digest:plan.digest,confirm:true});
+  await catalog();updateHealth();
+  fileNotice(saved.warning||'已关联文献 '+plan.id+'。在论文库搜索补充材料的文件名即可找到主论文。')
+ })
+}
+let lastIssues='';
+function inboxIssues(h){
+ const box=$('errors'),issues=h?.errors||[],enabled=!!h?.fileActions&&!Desk.file;
+ const key=JSON.stringify([issues,enabled]);
+ if(key===lastIssues)return;
+ lastIssues=key;box.hidden=!issues.length;box.replaceChildren();
+ for(const e of issues){
+  const row=make('div',undefined,'inbox-issue'),body=make('div'),tools=make('div',undefined,'controls');
+  body.append(make('b',e.supplement?'待关联的补充材料':'收件箱待处理'),make('div',e.name),
+    make('div',e.supplement?'文件仍在收件箱，尚未关联主论文。':e.error+'。文件未入库，仍在收件箱。'));
+  if(enabled){
+   tools.append(fileButton('定位文件',()=>Desk.library({op:'inbox-show',name:e.name})));
+   if(/\.pdf$/i.test(e.name))tools.append(fileButton('查看 PDF',()=>localPdf({op:'inbox-preview',name:e.name})));
+   if(e.supplement)tools.append(fileButton('关联主论文',()=>attachSupplement(e.name),'pri'))
+  }else if(!Desk.file)body.append(make('div','重新启动 PaperDesk 后可在此定位文件。'));
+  row.append(body,tools);box.append(row)
+ }
+}
 function updateHealth(){
  const h=window.libraryHealth,ok=h?.active && Date.now()/1000-h.when<(h.inference?355:20);
  if(home)homeHealth(h,ok);
@@ -86,8 +159,7 @@ function updateHealth(){
  }
  $('live').className=ok?'on':'';
  $('live').textContent=ok?(h.inference?'● 模型正在分析论文':'● 正在监测 · '+h.waiting+' 个待处理'):'○ 监测未运行';
- $('errors').hidden=!h?.errors?.length;
- $('errors').textContent=(h?.errors||[]).map(e=>e.name+' 留在收件箱，'+e.error).join(' / ');
+ inboxIssues(h)
 }
 const fields=['query','origin','topic','venue','year'];
 function setup(saved=null){
@@ -134,7 +206,8 @@ function draw(){
  if(tab==='待确认'&&!sample){
   const next=internal('逐篇核对与查重','review');next.className='action';tabs.append(next)
  }
- const rows=data.filter(r=>(tab==='全部'||tab===r.status)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ if(tab==='重复下载'&&!sample)tabs.append(internal('查看回收站','review','#trash'));
+ const rows=data.filter(r=>(tab==='全部'||tab===r.status)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
  $('hits').textContent=(pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
  const list=$('list');list.replaceChildren();count=0;
  if(!rows.length){
@@ -169,6 +242,12 @@ function draw(){
    if(note.length)body.append(make('p',note.join(' · '),'muted'));
    let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
    const group=make('div','','evidence');
+   if(!sample&&r.status==='已归档')for(const [i,s] of (r.supplements||[]).entries()){
+    const label='补充材料'+(r.supplements.length>1?' '+(i+1):'')+' · '+s.pages+' 页 ↗';
+    const openSupplement=Desk.file?link(label,s.path.split('/').map(encodeURIComponent).join('/')):
+      fileButton(label,()=>localPdf({op:'supplement-open',rid:r.id,digest:s.digest}),'original-link');
+    openSupplement.title=s.name;group.append(openSupplement);d.append(make('p','补充材料　'+s.path))
+   }
    if(r.abstract){
     const abs=make('details');abs.append(make('summary','展开原文摘要'+(r.ended?'':'片段')),make('p',r.abstract));
     if(r.extraction)abs.append(make('small',r.extraction));group.append(abs);
@@ -190,7 +269,13 @@ function draw(){
    d.append(make('p','来源　'+sourceList(r).join('、')));
    group.append(d);body.append(group);
    info.append(make('span',r.status,'label'+(r.status==='已归档'?'':' pending')),make('div','收件 '+r.date),make('div',sourceList(r).join(' / ')));
-   if(!sample&&r.status!=='重复下载'){
+   if(!sample&&r.status==='重复下载'){
+    const kept=src.find(x=>x.path===r.same&&x.status!=='重复下载');
+    if(kept?.exists)group.prepend(original('查看保留件 · 文献 '+kept.id+' ↗',kept));
+    if(!Desk.file&&window.libraryHealth?.fileActions){
+     info.append(fileButton('删除副本…',()=>checkCopy(r),'remove-copy'))
+    }else info.append(make('p','请启动新版工作台后处理副本。','muted'))
+   }else if(!sample){
     if(r.status==='待确认'){
      const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink)
     }
@@ -351,6 +436,7 @@ Desk.listen(params=>openLibrary(params).catch(report));
 homeMode(Desk.initial.has('home'));
 
 function report(e){
+ lastIssues='';
  if(home){$('homeIssue').hidden=false;$('homeIssue').textContent=e.message||'请重新打开工作台。';$('homeLive').textContent='连接不可用';$('homeStat').textContent='论文库暂时不可用'}
  $('live').textContent='○ 连接不可用';
  $('errors').hidden=false;$('errors').textContent=e.message||'无法读取本机论文库。'

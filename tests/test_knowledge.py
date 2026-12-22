@@ -10,6 +10,9 @@ import unittest
 from unittest.mock import patch
 import fitz
 import knowledge
+import library_view
+import paper_review
+from providers import Problem
 from source_probe import fingerprint
 from archive import Archive, snapshot
 from paper_ai import configure,cache_id,obtain
@@ -71,6 +74,64 @@ class LibraryTest(unittest.TestCase):
             self.assertIn('待重试',self.app.errors[self.pdf.name])
             self.assertEqual(fingerprint(self.pdf),self.hash)
             self.assertFalse(list((self.base/'论文库').rglob("*.pdf")))
+
+    def test_inbox_supplement_and_copy_recovery(self):
+        def receive():
+            self.app.scan(0);self.app.scan(0);self.app.pulse(True)
+        def library(op,**kwargs):
+            return library_view.dispatch(self.app.state,dict(op=op,**kwargs))[0]
+        with patch('knowledge.obtain',return_value=[(dict(zh='阅读方式研究',topic='阅读研究',summary='',keywords=[]),'')]) as ai:
+            receive()
+            path=self.base/self.app.db.execute('SELECT path FROM records WHERE id=1').fetchone()[0]
+            name='Example_Supplementary_Information.pdf'
+            supplement=self.app.inbox/name
+            with fitz.open() as doc:
+                page=doc.new_page()
+                page.insert_textbox(fitz.Rect(30,30,520,460),'Supplementary Information\n'+self.label+'\nTable 1. Example only.',fontsize=12)
+                doc.save(supplement)
+            source=supplement.read_bytes()
+            receive()
+            self.assertTrue(library('health')['health']['errors'][0]['supplement'])
+            self.assertEqual(library('inbox-preview',name=name),source)
+            with self.assertRaises(Problem):library('inbox-preview',name='../example.pdf')
+            with patch('supplements.subprocess.Popen') as proc:
+                library('inbox-show',name=name)
+                self.assertEqual(proc.call_args.args[0][-1],str(supplement))
+            plan=library('supplement-check',name=name)
+            self.assertEqual(plan['id'],1)
+            with self.assertRaises(Problem):library('supplement-attach',**plan)
+            with self.assertRaises(Problem):library('supplement-attach',**dict(plan,digest='expired',confirm=True))
+            self.assertEqual(supplement.read_bytes(),source)
+            result=library('supplement-attach',confirm=True,**plan)
+            self.assertEqual((self.base/result['path']).parent,path.parent/'补充材料')
+            self.assertFalse(supplement.exists())
+            self.assertEqual(library('supplement-open',rid=1,digest=plan['digest']),source)
+            self.assertEqual(len(library('catalog')['rows']),1)
+            shutil.copyfile(path,self.pdf)
+            receive()
+            self.assertFalse(self.app.errors)
+            ai.assert_called_once()
+        plan=library('copy-check',id=2)
+        self.assertEqual(plan['keepId'],1)
+        copy=self.base/plan['path']
+        with self.assertRaises(Problem):library('copy-check',id=1)
+        with self.assertRaises(Problem):library('copy-trash',**plan)
+        path.rename(self.pdf)
+        try:
+            with self.assertRaises(Problem):library('copy-trash',**plan,confirmation='删除副本 2')
+            self.assertEqual(fingerprint(copy),self.hash)
+        finally:self.pdf.rename(path)
+        trashed=library('copy-trash',**plan,confirmation='删除副本 2')
+        self.assertFalse(copy.exists())
+        self.assertTrue((self.base/trashed['path']).is_file())
+        self.assertEqual(fingerprint(path),self.hash)
+        self.assertEqual(len(library('catalog')['rows']),1)
+        deleted=next(item for item in paper_review.queue(self.app.state)['rows'] if item['deleted'])
+        paper_review.handle(self.app.state,dict(op='restore',id=2,rev=deleted['rev'],confirmation='还原 2'))
+        self.assertEqual(fingerprint(copy),self.hash)
+        self.assertEqual(fingerprint(path),self.hash)
+        self.assertEqual(library('supplement-open',rid=1,digest=result['digest']),source)
+        self.assertEqual(len(library('catalog')['rows']),2)
     def test_non_paper(self):
         dest=self.pdf.with_name('报销申请表.pdf')
         self.pdf.rename(dest)

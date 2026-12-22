@@ -30,7 +30,7 @@
    </section>
    <section><div class="home-heading"><h2>待处理</h2></div>
     <a id="homeReview" class="home-row" href="./待确认核对.html"><span>待确认论文</span><strong id="homeCount">—</strong></a>
-    <a id="homeProblems" class="home-row" href="./论文库.html" hidden><span>收件箱异常</span><strong id="homeErrors"></strong></a>
+    <a id="homeProblems" class="home-row" href="./论文库.html" hidden><span>收件箱待处理</span><strong id="homeErrors"></strong></a>
    </section>
   </aside>
  </div>
@@ -40,6 +40,7 @@
 <section class="box setup"><h2>论文收件箱</h2><div class="row"><div class="path" id="folder"></div><div class="controls"><button id="copy">复制路径</button><a class="action" id="inboxFolder" href="./00_收件箱/" target="_blank" rel="noopener">打开收件箱 ↗</a></div></div>
 <p><span id="archiveHint">文件稳定后自动归档并建立本地索引。</span>　<a id="archiveSettings" href="./模型设置.html">归档方式与通知</a>　<a id="codexEntry" href="./模型设置.html#tab=connect">Codex 连接</a></p>
 <div id="errors" hidden></div></section>
+<div id="fileNotice" hidden role="status"></div>
 <div class="row"><nav id="tabs" aria-label="归档状态"></nav><button id="toggle">查看试跑示例</button></div>
 <div id="notice" hidden>试跑示例 · 以下均为虚构的演示题录，不计入你的实际目录。</div>
 <section class="box"><div class="filters"><input id="query" type="search" aria-label="搜索" placeholder="搜中英文题名、摘要、关键词或 DOI"><select id="origin" aria-label="文件来源"></select><select id="topic" aria-label="研究方向"></select><select id="venue" aria-label="期刊或会议"></select><select id="year" aria-label="发表年"></select></div>

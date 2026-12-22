@@ -153,6 +153,7 @@ def put(a,source,r,ai,digest,places,historical=False,duplicate=None):
         return existing[0]
     if duplicate:
         item=dict(duplicate[2])
+        item.pop('supplements',None)
         item.update(status='重复下载',same=duplicate[1],original=r['original'],date=r['date'],source='收件箱',
                     added=datetime.now().isoformat(timespec='seconds'),reason='同内容已入库，保留本次下载副本')
     else:

@@ -314,7 +314,7 @@ function reader(){
   const t=make('div',undefined,'box');
   t.append(make('p','移入时间　'+d.removed.slice(0,19).replace('T',' ')),make('p','原路径　'+d.before),make('p','一并保留的快捷方式　'+d.linkCount+' 个'));
   const actions=make('div',undefined,'actions');
-  actions.append(make('span','恢复后会回到原来的待确认状态。','sub'),button('还原文件',()=>save(d,'restore',{confirmation:'还原 '+d.id}),'primary'));
+  actions.append(make('span',d.status==='重复下载'?'恢复后会回到“重复下载”，保留件不变。':'恢复后会回到原来的待确认状态。','sub'),button('还原文件',()=>save(d,'restore',{confirmation:'还原 '+d.id}),'primary'));
   box.append(t,actions);return
  }
  const location=make('div',undefined,'row review-path');
@@ -444,7 +444,7 @@ async function save(d,op,payload){
   const result=await request({op,id:d.id,rev:d.rev,...payload});
   submitErrors.delete(d.id);
   edited=false;await update(false,next,true);
-  msg('文献 '+d.id+' '+({save:'已归档',trash:'已移至回收站，可还原',restore:'已还原到待确认'}[op])+
+  msg('文献 '+d.id+' '+({save:'已归档',trash:'已移至回收站，可还原',restore:'已还原到'+d.status}[op])+
       (result.links?'。已同步 '+result.links+' 个快捷方式':'')+(result.skipped?'。已变动的快捷方式保持原状':'')+'。'+result.warning);
   reveal();$('message').scrollIntoView({block:'nearest'})
  }finally{busy=false;$('reader').inert=false}
