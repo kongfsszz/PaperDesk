@@ -61,6 +61,10 @@ def extract_abs(text):
     t=unicodedata.normalize('NFKC',text).replace('\u00ad','')
     for match in ABSTRACT.finditer(t):
         if match.start()>7800:break
+        # A line break before "abstract" in running prose is not a heading.
+        if (re.search('abstract',match[0],re.I)
+                and re.search(r'\b(?:an?|the|this|our|that)\s*$',t[max(0,match.start()-24):match.start()],re.I)):
+            continue
         body=t[match.end():]
         if not body or re.match(r'^(?:\.\.|[·\s]{5}|[\d.]{2,}\s*\n)',body):continue
         stop=STOP.search(body)

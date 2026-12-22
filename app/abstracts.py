@@ -62,6 +62,17 @@ def chinese(pages, title='', offset=0):
                 end = _END.search(part)
                 stop = _BREAK.search(part)
                 if stop and (not end or stop.start() < end.start()):
+                    heading = norm(stop[0])
+                    body = _body(parts + [part[:stop.start()]])
+                    if (_valid(body) and body.endswith(('。','！','？'))
+                            and re.fullmatch(r'(?:[01一][.、]?)?(?:引言|绪论|前言)|(?:英文)?[\[【]?abstract',heading,re.I)
+                            and not _START.search(body) and not re.search(r'收稿|基金项目|通讯作者',body)):
+                        result = dict(abstract=body,page=offset+i+1,ended=True,extraction='中文摘要至下一节（边界待核）')
+                        if j > i and part[:stop.start()].strip():
+                            result['pageEnd'] = offset+j+1
+                        elif j > i+1:
+                            result['pageEnd'] = offset+j
+                        return result
                     break
                 if end:
                     part = part[:end.start()]
@@ -124,6 +135,8 @@ def pdf_abstract(doc, title='', thesis=False, hint=0):
     limit = min(len(doc), 14 if thesis or len(doc) > 38 else 3)
     if 0 < hint <= 14:
         limit = min(len(doc), max(limit, hint))
+    from abstract_layout import english
+    fallback = None
     for i in range(limit):
         page = doc[i]
         text = page.get_text()
@@ -140,8 +153,10 @@ def pdf_abstract(doc, title='', thesis=False, hint=0):
             found = _acm(page, i+1)
             if found:
                 return found
+        if not fallback and (i < 2 or i+1 == hint) and not thesis:
+            fallback = english(doc, i+1)
         if (i == 0 and not thesis and hint <= 1 and not re.search('[一-鿿]', text)
                 and re.search(r'\babstract\b', text, re.I)
                 and not re.search('Latest updates|See discussions|Proceedings of the', text[:380], re.I)):
             break
-    return None
+    return fallback

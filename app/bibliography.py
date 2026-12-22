@@ -48,7 +48,7 @@ def improve(r,p):
                 if len(txt)>315 and not re.search(r'@\w+|University,|^1\. |^Received\b',txt):
                     r.update(abstract=txt,page=n+1,ended=True,extraction='按刊头下摘要区提取')
                     break
-        if not r.get('extraction','').startswith('中文摘要'):
+        if not r.get('extraction','').startswith(('中文摘要','英文摘要栏','版面定位')):
             r['abstract']=tidy_abstract(r.get('abstract',''))
         if not r['abstract']:r['page']=0
         elif not re.search(r'[。!?.！？”）)]$|https?://\S+$',r['abstract']):

@@ -125,7 +125,8 @@ function tip(d){
  const a=[];
  if(d.venue==='稿件')a.push('只有模板或草稿时，选“未发表稿件”即可保留这一版，无需推测发表年份。');
  else if(!d.year||!d.venue)a.push(d.venue==='学位论文'?'核对封面和扉页的年份。':'查看首页刊头、卷期或会议页脚。下载日期不能代替发表年份。');
- if(/摘要|CAJ|OCR/.test(d.reason))a.push('核对题名、摘要首尾和所在文件页，去掉多余正文。无法确认时可先跳过。');
+ if(!d.abstract)a.push('若原文直接进入引言，可选择仅保留可核实信息。');
+ else if(/摘要|CAJ|OCR/.test(d.reason))a.push('核对题名、摘要首尾和所在文件页，去掉多余正文。无法确认时可先跳过。');
  return a.join(' ')
 }
 function input(parent,name,label,value,max=200,wide=false,lines=0){
@@ -275,7 +276,7 @@ async function pollJobs(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollJobs()});
 window.addEventListener('pageshow',e=>{if(e.persisted)pollJobs()});
-function reviewTools(d,form,area){
+function reviewTools(d,form,area,candidate,adopt,lastPage){
  const tools=make('div',undefined,'review-tools'),bar=make('div',undefined,'wrap');
  const ai=button('AI 一键审核',()=>run('ai'),'primary'),lookup=button('仅查题录',()=>run('lookup'));
  const help=make('div',undefined,'sub'),out=make('div',undefined,'review-results');
@@ -293,7 +294,7 @@ function reviewTools(d,form,area){
     (data.reviewModel?'AI 审核还会将本篇题录、首页及摘要片段和检索结果发给问答模型（'+data.reviewModel+'）。':'请先在模型设置中选择问答模型。')
   const key=[job?.number,job?.phase,job?.ahead,sending,problem].join('|');
   if(displayed===key)return;
-  displayed=key;out.replaceChildren();
+  displayed=key;out.replaceChildren();candidate.replaceChildren();candidate.hidden=true;
   if(draft)return;
   if(problem)out.append(make('p',problem,'review-warn'));
   if(running){
@@ -311,24 +312,26 @@ function reviewTools(d,form,area){
  }
  for(const key of ['type','originalTitle','doi'])$(key).addEventListener('input',invalidate);
  refreshReader=show;
- function apply(values,source){
+ function apply(values,source,span){
   const chosen=Object.entries(values).filter(([key,value])=>value&&$(key).value!==value);
-  if(!chosen.length)return;
+  if(!chosen.length&&!span)return;
   const prior=chosen.filter(([key])=>$(key).value.trim()&&key!=='page');
   if(prior.length&&!confirm('用建议替换当前的'+prior.map(([k])=>fields[k]).join('、')+'？'))return;
   for(const [key,value] of chosen)$(key).value=value;
+  if(span)adopt(span);
   const note=$('evidence'),suffix='。'+source;
   if(!note.value.includes(source)&&note.value.length+suffix.length<=note.maxLength)note.value+=suffix;
   form.dispatchEvent(new Event('input',{bubbles:true}));
-  msg('已填入'+chosen.map(([key])=>fields[key]||'摘要页').join('、')+'，请核对后确认归档。');
+  msg('已填入'+(span?'原文摘要和页码':chosen.map(([key])=>fields[key]||'摘要页').join('、'))+'，请核对后确认归档。');
   refresh()
  }
  function refresh(){
-  for(const b of out.querySelectorAll('button'))if(b.refresh)b.refresh()
+  for(const part of [out,candidate])for(const b of part.querySelectorAll('button'))if(b.refresh)b.refresh()
  }
  form.addEventListener('input',refresh);
  function render(r){
   out.replaceChildren();
+  if(r.recovered)out.append(make('p','以下为更新前保留的建议。摘要已按原页重新识别，请以原文为准。','sub'));
   if(r.reason){
    const h=make('div',undefined,'row');
    h.append(make('strong','AI 核对建议'),make('small',r.model));out.append(h,make('p',r.reason))
@@ -360,23 +363,27 @@ function reviewTools(d,form,area){
   }
   for(const s of r.suggestions){
    const row=make('div',undefined,'review-result'),head=make('div',undefined,'row'),links=make('div',undefined,'wrap');
-   const key=s.field,name=fields[key],src=s.page?'文件第 '+s.page+' 页':'AI 建议';
+   const key=s.field,name=fields[key],src=s.page?'文件第 '+s.page+(s.pageEnd>s.page?'–'+s.pageEnd:'')+' 页':'AI 建议';
    if(!name||!s.value||s.value.length>$(key).maxLength)continue;
-   head.append(make('strong',name+' · '+src),links);
+   head.append(make('strong',(s.source||name)+' · '+src),links);
    if(s.page&&d.kind==='PDF')links.append(button('看原页 ↗',()=>openPaper(d,s.page),'link'));
-   const fill=button('',()=>apply(key==='abstract'?{abstract:s.value,page:String(s.page)}:{[key]:s.value},src+'（'+name+'）'));
+   const isAbstract=key==='abstract';
+   if(isAbstract&&s.pageEnd>s.page&&d.kind==='PDF')links.append(button('看末页 ↗',()=>openPaper(d,s.pageEnd),'link'));
+   const fill=button('',()=>apply(isAbstract?{abstract:s.value,page:String(s.page)}:{[key]:s.value},src+'（'+name+'）',isAbstract?s:null));
    fill.refresh=()=>{
-    const equal=$(key).value.trim()===s.value&&(key!=='abstract'||$('page').value===String(s.page));
+    const equal=$(key).value.trim()===s.value&&(!isAbstract||($('page').value===String(s.page)&&(lastPage()||s.page)===(s.pageEnd||s.page)));
     fill.disabled=equal||$(key).disabled;
-    fill.textContent=equal?'与表单一致':$(key).disabled?'当前不可填入':'采用'+name
+    if(isAbstract)row.querySelector('details').hidden=equal;
+    fill.textContent=equal?(isAbstract?'已在摘要栏':'与表单一致'):$(key).disabled?'当前不可填入':'采用'+name
    };
    links.append(fill);row.append(head);
    if(key==='abstract'){
-    const details=make('details');details.append(make('summary','展开原文摘要 · '+s.value.length+' 字'),make('p',s.value));
+    const details=make('details');details.open=!$('abstract').value;
+    details.append(make('summary','原文候选 · '+s.value.length+' 字'),make('p',s.value));
     row.append(details)
    }else row.append(make('p',s.value));
    if(s.quote)row.append(make('div',s.quote,'sub'));
-   out.append(row)
+   if(isAbstract){candidate.hidden=false;candidate.append(row)}else out.append(row)
   }
   if(!r.records.length&&!r.suggestions.length)out.append(make('p','暂未找到可填入的依据。请核对原题，或清空 DOI 后按原题重查。','sub'));
   refresh()
@@ -459,6 +466,7 @@ function reader(){
  input(form,'originalTitle','原文题名',d.title,900,true);
  input(form,'doi','DOI（无法核实可留空）',d.doi,350,true);
  const abs=input(form,'abstract','原文摘要（不填 AI 概述）',d.abstract,20000,true,4);
+ const candidate=make('div',undefined,'wide box');candidate.hidden=true;candidate.id='abstractCandidate';form.append(candidate);
  const no=make('input');no.type='checkbox';no.id='noAbstract';const nobox=make('div',undefined,'wide');
  const noLabel=make('label',undefined,'check');noLabel.append(no,' 本版没有可用的原文摘要，仅保留可核实信息');nobox.append(noLabel);form.append(nobox);
  let detected={abstract:d.abstract,page:d.page,pageEnd:d.pageEnd};
@@ -489,14 +497,22 @@ function reader(){
  type.addEventListener('change',()=>{evidence.value=type.value==='draft'?'本人核对稿件版本，未作为正式发表记录。':type.value==='thesis'?'原文件封面或扉页':'原文件首页及题录信息'});
  const check=make('input');check.type='checkbox';check.id='checked';const checked=make('label',undefined,'check');
  checked.append(check,'我已核对当前版本和所填信息，确认保留这份文献。');
- form.oninput=()=>{edited=true;check.checked=false;paintBatch()};box.append(checked);
- reviewTools(d,form,section);
+ const note=make('p','点击“确认归档并下一篇”即确认已核对原文和题录。暂不确认也可检索。','sub');
+ function protection(){
+  const extra=level(d.id)<99||type.value==='draft'||no.checked;
+  note.hidden=extra;
+  if(extra)box.insertBefore(checked,note);
+  else checked.remove()
+ }
+ box.append(note);protection();
+ form.oninput=()=>{edited=true;check.checked=false;protection();paintBatch()};
+ reviewTools(d,form,section,candidate,s=>{detected={...s,abstract:s.value}},lastPage);
  const controls=make('div',undefined,'actions'),right=make('div',undefined,'wrap');
  const skip=button('先跳过',()=>swap(rows[(rows.indexOf(d)+1)%rows.length]));skip.disabled=rows.length<2;
  right.append(skip,button('确认归档并下一篇',async()=>{
-   if(!check.checked){check.focus();throw Error('请先对照原件，勾选页面下方的确认框后再保存。')}
+   if(checked.isConnected&&!check.checked){check.focus();throw Error('请先对照原件，勾选页面下方的确认框后再保存。')}
    return save(d,'save',{choice:{type:type.value,venue:venue.value,year:year.value,topic:topic.value,title:$('originalTitle').value,zh:$('zh').value,
-    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,pageEnd:lastPage(),doi:$('doi').value,evidence:evidence.value,checked:check.checked}})
+    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,pageEnd:lastPage(),doi:$('doi').value,evidence:evidence.value,checked:!checked.isConnected||check.checked}})
  },'primary'));
  controls.append(button('删除这份文件…',()=>prepare(d),'remove'),right);box.append(controls)
 }

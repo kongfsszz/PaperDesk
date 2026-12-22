@@ -29,6 +29,7 @@ class AbstractTests(unittest.TestCase):
             text = english + label + FIRST + LAST + '\n【关 键 词】阅读\n正文'
             self.assertEqual(extract_abs(text), (FIRST + LAST, True))
         self.assertTrue(extract_abs(english)[1])
+        self.assertEqual(extract_abs('We have used an\nabstract concept to motivate further exploration of the story.\nKeywords'),('',False))
         self.assertIsNone(chinese(['目录\n摘要......1\n关键词......5']))
         self.assertIsNone(chinese(['摘要\n'+FIRST+LAST, '参考文献\n关键词：无']))
         self.assertIsNone(chinese(['研究摘要的写作形式\n'+FIRST+LAST+'\n关键词：阅读']))
@@ -75,6 +76,62 @@ class AbstractTests(unittest.TestCase):
             with closing(sqlite3.connect(state/'目录.sqlite3')) as db, db:
                 self.assertEqual(db.execute('SELECT info FROM records WHERE id=1').fetchone()[0], old)
                 self.assertNotEqual(json.loads(old)['abstract'], res['abstract'])
+
+
+    def test_columns_and_unlabelled(self):
+        first = 'Students compared two ways of recording what they read and '
+        last = 'found the reminders helped recall the main events in order.'
+        with fitz.open() as d:
+            p = d.new_page()
+            p.insert_textbox((320,140,555,225),last,fontsize=10)
+            p.insert_text((320,245),'Keywords: reading')
+            p.insert_textbox((40,140,270,235),'Abstract: '+first,fontsize=10)
+            p.insert_text((40,245),'Manuscript received in July.')
+            self.assertEqual(pdf_abstract(d)['abstract'],first+last)
+        with fitz.open() as d:
+            p = d.new_page()
+            p.insert_text((45,50),'Notes while reading')
+            p.insert_text((45,79),'Example Author')
+            p.insert_text((45,258),'1. Introduction')
+            self.assertIsNone(pdf_abstract(d))
+            p.insert_textbox((45,112,540,224), (first+last+' ')*2)
+            result = pdf_abstract(d)
+            self.assertIn('无标题',result['extraction'])
+            self.assertEqual(result['abstract'],((first+last+' ')*2).strip())
+
+    def test_cross_page_and_ocr(self):
+        from abstract_layout import ocr_abstract
+        opening = 'Reading notes improve the recall of children who used '
+        closing = 'a guide to the story and a list of names in this exercise. '
+        with fitz.open() as d:
+            d.new_page().insert_textbox((315,540,540,650),'Abstract: '+opening)
+            p = d.new_page()
+            p.insert_text((45,34),'Example Author')
+            p.insert_textbox((45,70,265,185),closing*2)
+            p.insert_text((45,208),'CCS Concepts')
+            result = pdf_abstract(d)
+            self.assertEqual(result['pageEnd'],2)
+            self.assertEqual(result['abstract'],(opening+closing*2).strip())
+        self.assertIsNone(ocr_abstract('Abstract Corresponding author '+opening+closing+'Keywords',1))
+        self.assertEqual(ocr_abstract('Abstract '+opening+closing+'Introduction',1)['abstract'],
+                         (opening+closing).strip())
+        self.assertEqual(chinese(['摘要\n'+FIRST+LAST+'\n一、引言\n正文'])['abstract'],FIRST+LAST)
+
+    def test_model_only_locates_original_text(self):
+        from review_assist import abstract_span, combine_abstract
+        source = 'Children com-\npared two stories. They noted each character’s name.'
+        point = dict(page=1,start='Children compared',end="each character's name.")
+        self.assertEqual(abstract_span({1:source},point)['value'],source)
+        self.assertIsNone(abstract_span({1:source+' '+source},point))
+        self.assertIsNone(abstract_span({1:source.replace('two','[已隐藏]')},point))
+        self.assertIsNone(abstract_span({1:source},dict(point,end='invented ending')))
+        local = dict(page=3,pageEnd=4,abstract=FIRST+LAST,extraction='中文摘要至关键词')
+        span = dict(page=3,pageEnd=4,start=FIRST[:15],end=LAST[-15:])
+        self.assertIsNone(abstract_span({3:FIRST,4:LAST},span))
+        self.assertEqual(abstract_span({},span,local)['value'],FIRST+LAST)
+        result = dict(suggestions=[],warnings=[])
+        combine_abstract(result,local)
+        self.assertEqual(result['suggestions'][0]['pageEnd'],4)
 
     def test_without_heading(self):
         with fitz.open() as doc:

@@ -22,6 +22,7 @@ class LibraryMCPTest(unittest.TestCase):
         self.state=app.state
         with app.db as db:
             db.execute("""UPDATE records SET info=json_set(info, '$.status', '已归档') WHERE id=1""")
+            db.execute("""UPDATE records SET info=json_set(info, '$.manuscript', 1) WHERE id=2""")
         app.export()
         app.db.close()
 
@@ -33,16 +34,26 @@ class LibraryMCPTest(unittest.TestCase):
         def fingerprints():
             return [hashlib.sha256(p.read_bytes()).digest() for p in files]
         before=fingerprints()
-        self.assertEqual(self.call('library_status')['papers'],1)
-        self.assertEqual(self.call('search_papers',q='reading')['total'],1)
+        self.assertEqual(self.call('library_status')['papers'],2)
+        self.assertEqual(self.call('search_papers',q='reading',archivedOnly=True)['total'],1)
+        self.assertEqual(self.call('library_status')['pending'],1)
+        self.assertEqual({p['id']:p['status'] for p in self.call('search_papers',q='reading')['papers']},
+                         {1:'已归档',3:'待确认'})
+        self.assertEqual(self.call('paper_card',rid=3)['paper']['status'],'待确认')
+        self.assertEqual(self.call('read_page',rid=3,page=1)['paper']['status'],'待确认')
+        with self.assertRaises(ValueError):
+            self.call('read_page',rid=3,page=1,archivedOnly=True)
         hits=self.call('find_evidence',q='exercise',versions=True)['hits']
+        self.assertEqual({1,3},{h['rid'] for h in hits})
+        self.assertEqual({'待确认','已归档'},{h['paper']['status'] for h in hits})
+        hits=self.call('find_evidence',q='exercise',versions=True,archivedOnly=True)['hits']
         self.assertEqual({1},{h['rid'] for h in hits})
         h=hits[0]
         page=self.call('read_page',rid=1,sid=h['sid'],page=h['page'])
         self.assertIn(h['quote'],page['text'])
         self.assertTrue(Path(page['paper']['path']).is_file())
         self.assertTrue(self.call('paper_card',rid=1)['excerpts'])
-        values=self.call('find_parameters',q='delay',unit='ms')['hits']
+        values=self.call('find_parameters',q='delay',unit='ms',archivedOnly=True)['hits']
         self.assertTrue(values)
         self.assertTrue(all(v['rid']==1 and 'key' not in v['measures'][0] for v in values))
         self.assertEqual(before,fingerprints())
