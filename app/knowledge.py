@@ -96,7 +96,7 @@ def book_record(r,ai):
     item['topic']=ai['topic']
     item['added']=datetime.now().isoformat(timespec='seconds')
     reasons=[]
-    if item['topic']==UNKNOWN:reasons.append('方向待核')
+    if item['topic']==UNKNOWN or item.get('provisionalTopic'):reasons.append('方向待核')
     if not item['venue']:reasons.append('刊会待核')
     if not item['year']:reasons.append('年份待核')
     if item.get('externalRecord'):reasons.append('公开摘要补录')
@@ -110,6 +110,8 @@ def book_record(r,ai):
     item['basis']='题名依据：'+r.get('ts','首页')+'。出版信息：'+(r.get('basis','') or '待核')
     if item.get('archiveMode')=='rules':
         item['basis']+='。本地规则命中 '+('、'.join(item.get('ruleEvidence',[])) or '未识别，请人工填写方向')
+    elif item.get('provisionalTopic'):
+        item['basis']+='。模型未定方向，先按本地规则存放，命中 '+'、'.join(item['ruleEvidence'])
     return item
 
 def target(a,item,digest):
@@ -201,7 +203,8 @@ def inbox_one(a,src,snap):
             raise ValueError('非论文或信息不完整，文件未移动')
     if not info['title']:raise ValueError('题名待核')
     a.receipt(src,snap)
-    a.inference=src.name if Store(a.state).archive['mode']=='model' else ''
+    settings=Store(a.state).archive
+    a.inference=src.name if settings['mode']=='model' else ''
     a.pulse(True)
     try:
         result,why=obtain([info],a.state,retries=0)[0]
@@ -209,6 +212,11 @@ def inbox_one(a,src,snap):
     finally:
         a.inference=''
     if snapshot(src)!=snap:raise ValueError('下载内容已变化')
+    if result.get('archiveMode')=='model' and result['topic']==UNKNOWN:
+        from topic_rules import local
+        candidate=local(info,settings['rules'])
+        if candidate['topic']!=UNKNOWN:
+            result=dict(result,topic=candidate['topic'],provisionalTopic=True,ruleEvidence=candidate['ruleEvidence'])
     rid=put(a,src,info,result,digest,[('收件箱',src)])
     a.last_record=json.loads(a.db.execute('SELECT info FROM records WHERE id=?',(rid,)).fetchone()[0])
     print('已入库',rid,result['topic'],flush=True)

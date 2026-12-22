@@ -120,4 +120,58 @@ class ReviewTest(unittest.TestCase):
         self.assertIn('/稿件/未发表/',r['path'])
         self.assertEqual(self.row(1)['year'],'')
 
+    @patch('review_assist.invoke')
+    @patch('citations.requests.Session')
+    def test_assistance_preview(self,session,invoke):
+        args=dict(title=self.live['title'],doi='',mode='ai',revision=0,confirm=True)
+        for change in (dict(confirm=False),dict(type='draft'),dict(revision=8)):
+            with self.assertRaises(Problem):self.op('assist',**dict(args,**change))
+        session.assert_not_called()
+        invoke.assert_not_called()
+        with patch('review_assist.os.startfile') as start:
+            self.op('folder')
+            start.assert_called_once_with(str(self.src.parent))
+        get=session.return_value.__enter__.return_value.get
+        resp=get.return_value
+        resp.status_code=200
+        record={'DOI':'10.9999/fixture','title':[self.live['title']],'container-title':['Example Journal'],
+                'published':{'date-parts':[[2024]]},'type':'journal-article'}
+        other=dict(record,DOI='10.9999/unrelated',title=['Another document'])
+        resp.json.return_value={'message':{'items':[other,record]}}
+        lookup=self.op('assist',**dict(args,mode='lookup'))
+        invoke.assert_not_called()
+        self.assertEqual(get.call_args.kwargs['params'],{'query.title':self.live['title'],'rows':3})
+        self.assertEqual(lookup['match'],record['DOI'])
+        self.assertEqual(lookup['records'][0]['venue'],'Example Journal')
+        page='Example Journal 2024. Abstract: This exercise compares reading habits across several classes. Keywords: reading.'
+        with sqlite3.connect(self.state/'目录.sqlite3') as db:
+            db.execute('UPDATE pages SET text=? WHERE record=1 AND page=1',(page,))
+        db.close()
+        response=dict(reason='核对文件首页的刊期。',topic='阅读教学',zh='阅读研究',
+            fields=[dict(field='venue',value='Fake Journal',page=1,quote='Fake Journal 2024'),
+                    dict(field='year',value='2024',page=1,quote='Example Journal 2024'),
+                    dict(field='doi',value='10.9999/bogus',page=42,quote='DOI 10.9999/bogus')],
+            abstract=dict(page=1,start='This exercise compares',end='several classes.'))
+        invoke.return_value=dict(reply=json.dumps(response),model='fixture')
+        preview=self.op('assist',**args)
+        self.assertNotIn(self.src.name,invoke.call_args.args[2])
+        values={e['field']:e['value'] for e in preview['suggestions']}
+        self.assertEqual(values,dict(topic='阅读教学',zh='阅读研究',year='2024',
+            abstract='This exercise compares reading habits across several classes.'))
+        self.assertEqual(self.row(1)['rev'],self.live['rev'])
+        self.assertEqual(self.src.read_bytes(),self.raw)
+        resp.json.return_value={'message':{'items':[record,dict(record,DOI='10.9999/second')]}}
+        invoke.return_value=dict(reply='unusable',model='fixture')
+        result=self.op('assist',**args)
+        self.assertNotIn('match',result)
+        self.assertEqual(len(result['warnings']),2)
+        resp.json.return_value={'message':other}
+        lookup=self.op('assist',**dict(args,mode='lookup',doi=other['DOI']))
+        self.assertNotIn('match',lookup)
+        self.assertEqual(get.call_args.kwargs['params'],{})
+        count=session.call_count
+        self.op('save',choice=self.choice)
+        with self.assertRaises(Problem):self.op('assist',**args)
+        self.assertEqual(count,session.call_count)
+
 if __name__=='__main__':unittest.main()

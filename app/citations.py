@@ -125,22 +125,28 @@ def bibliography(db,state,pid):
 
 
 def crossref(fields):
+    return crossref_matches(fields)[0]
+
+
+def crossref_matches(fields,limit=1):
     identifier=doi(fields['doi'])
     require(not identifier or DOI.fullmatch(identifier),'请检查 DOI 格式。')
     url='https://api.crossref.org/works'
     params={}
     if identifier:url+='/'+quote(identifier,safe='')
-    else:params={'query.title':fields['title'][:350],'rows':1}
+    else:params={'query.title':fields['title'][:350],'rows':limit}
     try:
         with requests.Session() as client:
             client.trust_env=False
             resp=client.get(url,params=params,headers={'User-Agent':'PaperDesk/0.3 (citation lookup)'},
                             allow_redirects=False,timeout=(6,16))
             require(resp.status_code==200,'Crossref 未返回可用的记录，请检查 DOI 或手工补录。')
-            data=resp.json()['message']
-            if not identifier:data=data['items'][0]
+            message=resp.json()['message']
+        results=[]
+        for data in ([message] if identifier else message['items'][:limit]):
+            if not identifier and (not data.get('DOI') or not data.get('title')):continue
             newdoi=doi(data['DOI'])
-            require(DOI.fullmatch(newdoi) and (not identifier or newdoi.lower()==identifier.lower()),
+            require(DOI.fullmatch(newdoi) and len(newdoi)<=FIELDS['doi'] and (not identifier or newdoi.lower()==identifier.lower()),
                     'Crossref 返回的 DOI 与查询不一致。')
             def first(k):
                 return html.unescape(re.sub('<[^>]*>','',(data.get(k) or [''])[0])).strip()
@@ -152,7 +158,9 @@ def crossref(fields):
                          pages=data.get('page') or data.get('article-number'),doi=newdoi,
                          type={'journal-article':'article','proceedings-article':'inproceedings'}.get(data.get('type')))
             require(changes['title'],'返回记录缺少题名，请手工填写。')
-            return {k:str(v)[:FIELDS[k]] for k,v in changes.items() if v}
+            results.append({k:str(v)[:FIELDS[k]] for k,v in changes.items() if v})
+        require(results,'Crossref 没有匹配的题录，请核对 DOI 或原文题名。')
+        return results
     except (requests.RequestException,KeyError,ValueError,IndexError,AttributeError,TypeError) as e:
         raise Problem('未能读取 Crossref 记录，请核实题名、DOI 或网络连接。') from e
 

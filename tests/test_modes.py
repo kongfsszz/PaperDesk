@@ -92,6 +92,16 @@ class ModeTest(unittest.TestCase):
         with patch('paper_ai.invoke') as model:
             self.assertEqual(obtain([dict(title=SPACE[0],abstract=SPACE[1])],self.a.state)[0][0]['archiveMode'],'rules')
             model.assert_not_called()
+    def test_pending_folder(self):
+        self.set_mode('model','天文学 = galaxies, galaxy')
+        uncertain=dict(i=0,zh='星系研究',topic='方向待核',kw=[],summary='比较天文观测。')
+        with patch('paper_ai.invoke',return_value=dict(model='fixture',reply=json.dumps([uncertain]))):
+            rel,meta=self.ingest(SPACE)
+        self.assertIn('论文库/天文学/Journal of Sample Studies/2025/',rel)
+        self.assertTrue(meta['provisionalTopic'])
+        self.assertEqual(meta['status'],'待确认')
+        self.assertIn('方向待核',meta['reason'])
+        self.assertFalse((self.a.root/'待确认').exists())
     def test_reject_paths(self):
         for x in (r'..\other','D:新方向','../生物学','论文库','运行数据','其他','a','COM1'):
             self.assertFalse(topic_name(x))

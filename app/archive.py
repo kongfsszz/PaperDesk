@@ -179,7 +179,7 @@ class Archive:
         self.root=Path(root).resolve()
         self.inbox=self.root/'00_收件箱'
         self.state=self.root/'运行数据'
-        for folder in [self.inbox,self.state,self.root/'论文库',self.root/'待确认',self.root/'重复下载']:
+        for folder in [self.inbox,self.state,self.root/'论文库',self.root/'重复下载']:
             self.checkdir(folder)
         self.db=sqlite3.connect(self.state/'目录.sqlite3')
         self.db.execute('CREATE TABLE IF NOT EXISTS records(id INTEGER PRIMARY KEY, digest TEXT, path TEXT, info TEXT, pending INTEGER)')

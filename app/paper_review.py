@@ -45,9 +45,15 @@ def queue(state,full=False):
     related={p[k] for p in audit['pairs'].values() for k in ('a','b')}
     selected=[public(d,places.get(i,[])) for i,d in docs.items() if is_wait(d) or d['pending']==2 or i in related]
     from topic_rules import catalog
-    from providers import Store
+    from providers import Store,task_profile
+    store=Store(state)
+    try:
+        profile=task_profile(store.providers,store.routes['ask'])
+        model=profile['name']+' / '+(profile['model'] or '跟随 Codex')
+    except Problem:
+        model=''
     return dict(rows=selected,pairs=list(audit['pairs'].values()),checked=len(audit['files']),labels=LABELS,
-                topics=catalog(state,Store(state).archive['rules']),
+                topics=catalog(state,store.archive['rules']),revision=store.rev,reviewModel=model,
                 when=audit['when'],unavailable=audit['bad'],
                 venues=sorted({r['m']['venue'] for r in docs.values() if r['m'].get('venue') and not r['pending']}))
 
@@ -65,6 +71,7 @@ def revised(old,choice):
     topic=topic_name(choice.get('topic',old.get('topic','')))
     check(topic and topic!=UNKNOWN,'请选择研究方向或输入新的中文方向名。')
     meta['topic']=topic
+    meta.pop('provisionalTopic',None)
     meta['tags']=list(dict.fromkeys([topic]+old.get('keywords',[])))
     if topic!=old.get('topic'):meta['topicReviewed']=True
     kind=choice.get('type')
@@ -192,6 +199,9 @@ def operate(state,data):
     op=data.get('op')
     if op=='list':return queue(state)
     if op=='rescan':return queue(state,True)
+    if op in ('assist','folder'):
+        from review_assist import inspect_pending
+        return inspect_pending(state,data)
     rid=data.get('id')
     check(type(rid) is int and rid>0 and op in ('save','prepare','trash','restore'),'请指定一篇文献。')
     root=state.parent.resolve()
