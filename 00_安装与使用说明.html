@@ -31,8 +31,9 @@ h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;
 <div class="step"><strong>等待文件下载完成</strong><p>文件稳定后开始处理。成功时文件从收件箱移入 app\论文库，按研究方向、期刊或会议、发表年份分层。示例路径为 论文库\生物学\示例期刊\2025。</p></div>
 <div class="step"><strong>补充本地规则</strong><p>打开“模型设置 → 自动归档 → 不使用大模型”。选择方向或输入新方向，填入中英文关键词，再点“本地试分类”和“保存归档设置”。修改只影响后续新论文。</p></div>
 <h2>检查结果与引用</h2>
-<div class="row"><strong>待确认与重复</strong><p>打开“核对与查重”，对照原文后确认归档。删除会先移入论文回收站，可还原。内容完全相同的下载副本放入 app\重复下载。</p></div>
-<div class="row"><strong>查原文</strong><p>在首页选择“全文和页码”，输入关键词并检索。也可用“跨论文检索”查实验条件，用“参数证据库”筛选单位，用“论文深读”查看分项摘录。</p></div>
+<div class="row"><strong>待确认与重复</strong><p>在“核对与查重”查题录或提交 AI 审核。切换页面后仍会处理。到“论文库 → 重复下载”核对保留件，确认删除的副本可以从论文回收站还原。</p></div>
+<div class="row"><strong>补充材料</strong><p>在收件箱提示旁点“定位文件”。点击“关联主论文”，核对题名和存放位置，再确认移动。</p></div>
+<div class="row"><strong>查原文</strong><p>在论文库点击题名，用系统默认阅读器打开本地 PDF 或 CAJ。检索全文后点击已归档论文的页码，可在“阅读与笔记”中直接查看该页。</p></div>
 <div class="warn"><strong>引用前请打开原件</strong><p>页码从文件第 1 页开始，可能与出版页码不同。参数是自动提取的候选，引用前请核对原句、数值、单位、适用条件和图表脚注。</p></div>
 </section>
 <section id="p3"><small>03　/　可选连接</small><h1>什么时候需要 Codex</h1><p class="sub">可以只用本地规则、只连接其中一个方向，或同时启用两种用法。</p>
@@ -44,10 +45,10 @@ h1,h2,p{margin:0}h1,h2,strong{color:#112f3b}h1{font-size:27px}h2{font-size:21px;
 <div class="step"><strong>运行 04_连接Codex.cmd</strong><p>完成第 1 页的安装并装好 Codex CLI 后，双击该脚本。首次注册会询问是否添加 paperdesk，输入 Y 并回车。已有同名工具会保留原配置。</p></div>
 <div class="step"><strong>检查连接并在新对话里提问</strong><p>回到“Codex 连接”点“检查连接”。看到 6 个只读工具后，新开 Codex 对话。可用题名、全文、参数、深读卡、文件页和库状态查询。</p></div>
 <div class="quote"><strong>可以这样问</strong><p>查我的论文库，比较几篇论文中同一实验参数的取值。请逐篇列出原题、原句、数值、单位、适用条件和文件页码，区分仿真设定与实测结果。</p></div>
-<div class="warn"><strong>先判断论文是否适合交给模型</strong><p>AI 归档会发送题名和摘要片段，AI 深读会发送精选原文。Codex 检索命中的内容和路径会进入当前对话。涉密稿件请留在本地，并遵守所在机构的资料使用要求。</p></div>
+<div class="warn"><strong>联网前检查发送范围</strong><p>查题录会向 Crossref 发送 DOI 或题名。AI 归档、审核和深读会按需向模型发送题录、摘要或原文片段。Codex 检索结果和路径会进入对话。涉密稿件请留在本地。</p></div>
 <div class="links"><strong>官方指南</strong><a href="https://learn.chatgpt.com/docs/codex/cli">Codex CLI 安装与登录</a><a href="https://learn.chatgpt.com/docs/extend/mcp?surface=cli">Codex MCP 设置</a></div>
 </section>
-<section id="p4"><small>04　/　维护</small><h1>故障排查与资料管理</h1><p class="sub">关闭浏览器会保留后台监测。右键托盘图标可退出，也可双击 03_停止工作台.cmd。</p>
+<section id="p4"><small>04　/　维护</small><h1>故障排查与资料管理</h1><p class="sub">关闭浏览器后监测仍在运行。先保存修改，再右键托盘图标选择重新启动或退出。</p>
 <h2>常见问题</h2>
 <div class="row"><strong>找不到 Python</strong><p>在新终端运行 py -3 --version 或 python --version。找不到时安装标准 64 位 Python 并启用 PATH，再运行 01。不要另装名为 fitz 的包。</p></div>
 <div class="row"><strong>下载或安装失败</strong><p>检查网络、磁盘空间和目录写权限，重跑 01。若 .venv 因移动目录而失效，请在新位置重新解压和安装，保留旧目录里的资料。</p></div>

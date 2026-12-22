@@ -1,5 +1,24 @@
 # PaperDesk 版本记录
 
+## v1.0.0
+
+**PaperDesk 1.0 正式版**。从收集论文、查找原文，到按页记录笔记、为稿件整理引用，都可以在本机完成。默认使用本地规则，AI 功能按需开启。
+
+### 从 v0.5.1 升级后
+
+- **点标题打开原件。** 在论文库点击题名，用 Windows 默认阅读器打开本地 PDF 或 CAJ。点击已归档文献的检索页码，直接进入“阅读与笔记”对应页。
+- **后台核对多篇论文。** 在“核对与查重”中可单独查询 Crossref 题录，或让 AI 提供核对理由和原文依据。切换页面、刷新或关闭浏览器后，托盘程序仍会继续处理已提交的任务。
+- **整理补充材料和重复下载。** 在收件箱提示旁定位文件，将匹配的补充材料关联到主论文。删除重复副本前会校验两份文件，确认后副本移入论文回收站，可还原。
+- **更方便地使用桌面。** 可指定用 Chrome 普通标签页打开首页。定位文件时会尝试将资源管理器带到前台。右键托盘图标可重新启动 PaperDesk，恢复监测时不会另开网页。
+
+### 安装和升级
+
+新用户请下载 [Windows x64 压缩包](https://github.com/kongfsszz/PaperDesk/releases/download/v1.0.0/PaperDesk-Windows-x64.zip)，完整解压后依次运行 `01_安装环境.cmd` 和 `02_启动工作台.cmd`。需要 64 位 Python，建议使用 3.11。详见[中文安装与使用说明](https://github.com/kongfsszz/PaperDesk/releases/download/v1.0.0/PaperDesk-Guide-zh-CN.pdf)。
+
+已有用户请先保存修改、退出托盘程序并备份原安装目录。更新时保留论文、笔记和运行数据，详见[升级步骤](https://github.com/kongfsszz/PaperDesk/blob/v1.0.0/docs/maintenance.md)。
+
+程序、项目介绍和使用说明均由 AI 编写。项目采用 [AGPL-3.0-only](https://github.com/kongfsszz/PaperDesk/blob/v1.0.0/LICENSE)。[查看本版源码](https://github.com/kongfsszz/PaperDesk/tree/v1.0.0)
+
 ## v0.5.1
 
 PaperDesk 采用 [GNU AGPL 第 3 版](https://github.com/kongfsszz/PaperDesk/blob/v0.5.1/LICENSE)（`AGPL-3.0-only`）。程序、项目介绍和使用说明由 AI 编写。

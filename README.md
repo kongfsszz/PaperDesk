@@ -6,6 +6,8 @@
 
 [下载 Windows 版](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Windows-x64.zip) · [安装与使用说明（PDF）](https://github.com/kongfsszz/PaperDesk/releases/latest/download/PaperDesk-Guide-zh-CN.pdf) · [版本记录](CHANGELOG.md) · [AGPL-3.0-only](LICENSE) · [反馈问题](https://github.com/kongfsszz/PaperDesk/issues)
 
+[PaperDesk 1.0 正式版](https://github.com/kongfsszz/PaperDesk/releases/tag/v1.0.0) 支持直接打开本地论文、后台审核、关联补充材料和清理重复副本。已有论文库的用户请先阅读[升级步骤](docs/maintenance.md#更新自己的安装)。
+
 ![Windows 发布](https://github.com/kongfsszz/PaperDesk/actions/workflows/windows.yml/badge.svg?event=push)
 
 ## 先试一次
