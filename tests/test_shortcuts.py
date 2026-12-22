@@ -11,6 +11,25 @@ import shortcuts
 
 
 class LauncherTests(unittest.TestCase):
+    def test_chrome_home_is_opt_in_and_uses_a_normal_tab(self):
+        with tempfile.TemporaryDirectory() as temp:
+            app=Path(temp).resolve()/'我的资料 & PaperDesk'
+            pref=app/'运行数据'/'首页浏览器.txt'
+            pref.parent.mkdir(parents=True)
+            chrome=Path(temp)/'Google'/'Chrome'/'Application'/'chrome.exe'
+            chrome.parent.mkdir(parents=True)
+            chrome.touch()
+            with patch.dict(os.environ,{'ProgramW6432':temp}),patch.object(shortcuts.os,'startfile',create=True) as native,\
+                 patch.object(shortcuts.subprocess,'Popen') as launch:
+                pref.write_text('Chrome\n',encoding='utf-8-sig')
+                shortcuts.open_home(app)
+                launch.assert_called_once_with([str(chrome),(app/'首页.html').as_uri()])
+                native.assert_not_called()
+                pref.write_text('unknown --args',encoding='utf-8')
+                shortcuts.open_home(app)
+                native.assert_called_once_with(str(app/'首页.html'))
+                launch.assert_called_once()
+
     def test_home_and_silent_login_share_one_monitor(self):
         with tempfile.TemporaryDirectory() as temp:
             data=Path(temp)

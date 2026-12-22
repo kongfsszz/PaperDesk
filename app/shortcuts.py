@@ -3,9 +3,35 @@ import ctypes
 from contextlib import contextmanager
 from pathlib import Path
 import os
+import subprocess
 import sys
 import threading
 import uuid
+
+
+def open_home(app):
+    """A per-install preference, independent of Windows file and URL associations."""
+    page=Path(app)/'首页.html'
+    pref=Path(app)/'运行数据'/'首页浏览器.txt'
+    try:
+        use_chrome=pref.read_text(encoding='utf-8-sig').strip().casefold()=='chrome'
+    except (OSError,UnicodeError):
+        use_chrome=False
+    if not use_chrome:
+        os.startfile(str(page))
+        return
+    # The preference only accepts the browser name, never an executable or shell command.
+    for base in ('ProgramW6432','ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'):
+        folder_path=os.environ.get(base)
+        if not folder_path or not Path(folder_path).is_absolute():continue
+        chrome=Path(folder_path)/'Google'/'Chrome'/'Application'/'chrome.exe'
+        if chrome.is_file():
+            try:
+                subprocess.Popen([str(chrome),page.resolve().as_uri()])
+                return
+            except OSError:
+                continue
+    ctypes.windll.user32.MessageBoxW(None,'未能启动 Google Chrome。请检查浏览器安装，或清空运行数据中的“首页浏览器.txt”后重试。','PaperDesk',0x30)
 
 
 def folder(startup):

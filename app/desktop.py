@@ -123,7 +123,9 @@ def start(open_home=True):
             if proc.poll() is not None:raise RuntimeError('工作台启动失败，请查看 app\\运行数据\\启动日志.txt。')
         else:
             raise RuntimeError('启动时间较长。请查看托盘状态，或打开 app\\运行数据\\启动日志.txt。')
-    if open_home:os.startfile(str(APP/'首页.html'))
+    if open_home:
+        import shortcuts
+        shortcuts.open_home(APP)
 
 
 def shortcuts():
