@@ -150,6 +150,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class Service(ThreadingHTTPServer):
     allow_reuse_address=False
+    MAX_REQUESTS=4
     def __init__(self,folder=HERE/"运行数据",port=PORT):
         from review_assist import ReviewJobs
         self.folder=Path(folder).resolve()
@@ -157,7 +158,7 @@ class Service(ThreadingHTTPServer):
         self.notice=None
         self.desktop=None
         self.db=Store(folder)
-        self.busy=threading.BoundedSemaphore(4)
+        self.busy=threading.BoundedSemaphore(self.MAX_REQUESTS)
         self.nonce=secrets.token_urlsafe(32)
         self.last=time.monotonic()
         super().__init__((ADDR,port),Handler)
@@ -170,6 +171,13 @@ class Service(ThreadingHTTPServer):
 
     def handle_error(self,*args):
         print("本机请求未完成。")
+
+    def close_for_restart(self):
+        self.shutdown()
+        self.server_close()
+        # Drain accepted POSTs, including saves, before the next process opens the library.
+        for _ in range(self.MAX_REQUESTS):
+            self.busy.acquire()
 
 
 def running():

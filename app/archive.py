@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -337,10 +338,30 @@ class Archive:
             with catalog_write(self.root,skip_busy=True) as acquired:
                 if acquired:self.export()
 
+def restart_watcher():
+    # Preserve the launcher's interpreter isolation, without replaying --open or maintenance flags.
+    args=[sys.executable]
+    if sys.flags.ignore_environment:args.append('-E')
+    if sys.flags.no_user_site:args.append('-s')
+    args.extend(['-B','-u','-X','utf8',str(HERE/'archive.py'),'--restarted'])
+    try:
+        with (HERE/'运行数据'/'启动日志.txt').open('ab') as log:
+            proc=subprocess.Popen(args,cwd=HERE,stdin=subprocess.DEVNULL,stdout=log,
+                                  stderr=subprocess.STDOUT,creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            if proc.wait(timeout=1.5)==0:return
+        except subprocess.TimeoutExpired:
+            return
+    except OSError as exc:
+        print('重新启动失败',type(exc).__name__,flush=True)
+    import ctypes
+    ctypes.windll.user32.MessageBoxW(None,'未能自动重启。请重新打开 PaperDesk，或查看“运行数据”里的启动日志。','PaperDesk',0x30)
+
 def main():
     import msvcrt
     parser=argparse.ArgumentParser()
     parser.add_argument('--open',action='store_true')
+    parser.add_argument('--restarted',action='store_true',help=argparse.SUPPRESS)
     parser.add_argument('--once',action='store_true')
     parser.add_argument('--init',action='store_true')
     parser.add_argument('--stop',action='store_true')
@@ -349,6 +370,8 @@ def main():
         (HERE/'运行数据'/'停止监测.flag').write_text('stop',encoding='utf8')
         print('已请求结束监测。当前文件处理完后停止。')
         return
+    restart=False
+    server=None
     with (HERE/'monitor.lock').open('a+b') as lock:
         try:
             msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
@@ -373,17 +396,28 @@ def main():
             if not opts.once:
                 try:
                     from model_center import start
-                    start(notice=a.notice)
+                    server=start(notice=a.notice)
+                    if a.tray and server:
+                        a.tray.has_reviews=lambda:bool(server.review_jobs.snapshot()['jobs'])
                 except Exception:
                     print('模型设置未启动。归档照常运行，可单独运行“02_启动工作台.cmd”查看原因。',flush=True)
             print('只监测',a.inbox,'\n右键任务栏托盘图标退出，或运行“停止归档.cmd”。',flush=True)
             if opts.open: open_home(HERE)
             while True:
                 if (a.state/'停止监测.flag').exists():
+                    restart=bool(a.tray and a.tray.restart_requested)
+                    if restart:
+                        if server:server.close_for_restart()
+                        if 'research' in sys.modules:
+                            from research import wait_for_readings
+                            wait_for_readings()
                     print('停止监测。')
                     break
                 a.scan()
                 a.pulse(True)
+                if opts.restarted:
+                    a.notice('PaperDesk 已重新启动','收件箱监测已恢复。请从托盘重新打开工作台。')
+                    opts.restarted=False
                 if opts.once:
                     time.sleep(6.2)
                     a.scan()
@@ -396,6 +430,8 @@ def main():
             finally:
                 if a.tray:a.tray.close()
                 a.db.close()
+    # Release monitor.lock and the old tray icon before the replacement attempts to start.
+    if restart:restart_watcher()
 
 if __name__=='__main__':
     if hasattr(sys.stdout,'reconfigure'): sys.stdout.reconfigure(errors='replace')

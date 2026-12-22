@@ -2,7 +2,7 @@
 import ctypes as c
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 import unittest
 import paper_tray as tray
 
@@ -48,7 +48,54 @@ class NotificationTest(unittest.TestCase):
             self.icon._action(tray.EXIT)
             self.icon.update(1,0,True)
             self.assertEqual(self.icon.state[0],'stop')
+            self.assertFalse(self.icon.restart_requested)
             self.assertEqual((self.root/'运行数据'/'停止监测.flag').read_text(),'stop')
+
+    def test_restart_from_menu_disables_both_actions(self):
+        with patch.multiple(tray,new_menu=DEFAULT,add_item=DEFAULT,default_item=DEFAULT,
+                            cursor=DEFAULT,focus=DEFAULT,track=DEFAULT,post=DEFAULT,free_menu=DEFAULT) as api:
+            api['track'].side_effect=[tray.RESTART,tray.EXIT]
+            self.icon._menu()
+            items=api['add_item'].call_args_list
+            self.assertEqual([c.args[1:] for c in items[-2:]],
+                             [(0,tray.RESTART,'重新启动 PaperDesk'),(0,tray.EXIT,'退出归档助手')])
+            self.icon.update(2,0,True)
+            self.assertIn('重启',self.icon.state[1])
+            self.assertEqual((self.root/'运行数据'/'停止监测.flag').read_text(),'stop')
+            self.icon._menu()
+            self.assertEqual([c.args[1] for c in items[-2:]],[1,1])
+            self.assertTrue(self.icon.restart_requested)
+
+    def test_cancel_restart_keeps_active_review(self):
+        self.icon.has_reviews=lambda:True
+        with patch.object(tray,'message_box',return_value=7) as prompt:
+            self.icon._action(tray.RESTART)
+        prompt.assert_called_once()
+        self.assertFalse(self.icon.stopping or self.icon.restart_requested)
+        self.assertFalse((self.root/'运行数据'/'停止监测.flag').exists())
+
+    def test_restart_launches_once_after_shutdown(self):
+        import archive, model_center, msvcrt
+        self.icon.hwnd=None
+        def launch(args,**kwargs):
+            self.assertTrue(self.icon.closed.is_set())
+            start.return_value.close_for_restart.assert_called_once()
+            with (self.root/'monitor.lock').open('r+b') as lock:
+                msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+            self.assertEqual(args[-2:],[str(self.root/'archive.py'),'--restarted'])
+            self.assertNotIn('--open',args)
+            return proc.return_value
+        with patch.object(archive,'HERE',self.root),patch.object(archive.sys,'argv',['archive.py','--open']), \
+             patch.object(archive,'open_home'),patch.object(tray.ArchiveTray,'start',return_value=self.icon), \
+             patch.object(model_center,'start') as start,patch.object(archive.time,'sleep'), \
+             patch.object(archive.Archive,'scan',side_effect=lambda:self.icon._action(tray.RESTART)), \
+             patch.object(c.windll.user32,'MessageBoxW') as failure, \
+             patch.object(archive.subprocess,'Popen',side_effect=launch) as proc:
+            start.return_value.review_jobs.snapshot.return_value={'jobs':[]}
+            proc.return_value.wait.return_value=0
+            archive.main()
+            proc.assert_called_once()
+            failure.assert_not_called()
 
     def test_explorer_restart_and_cleanup(self):
         self.icon.data=tray.NOTIFYICONDATA()

@@ -17,7 +17,7 @@ _build=threading.Lock()
 _ai=threading.BoundedSemaphore(1)
 _queue=deque()
 _queue_lock=threading.Lock()
-_active=False
+_active=None
 _config=threading.Lock()
 
 def preference(state,change=None):
@@ -45,7 +45,7 @@ def enqueue(state,rid):
         global _active
         while True:
             with _queue_lock:
-                if not _queue:_active=False;return
+                if not _queue:_active=None;return
                 root,record=_queue.popleft()
             try:
                 rev=Store(root).rev
@@ -59,8 +59,13 @@ def enqueue(state,rid):
     with _queue_lock:
         _queue.append((state,rid))
         if not _active:
-            _active=True
-            threading.Thread(target=run,daemon=True,name='paper-read').start()
+            _active=threading.Thread(target=run,daemon=True,name='paper-read')
+            _active.start()
+
+def wait_for_readings():
+    with _queue_lock:
+        worker=_active
+    if worker:worker.join()
 
 def refresh(state=STATE,force=False):
     """Catch up after crashes and when queried from Codex with the watcher stopped."""

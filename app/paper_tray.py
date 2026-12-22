@@ -21,6 +21,7 @@ LINKS = {
     5: ('模型设置', '模型设置.html'),
 }
 EXIT = 9
+RESTART = 10
 WM_TRAY, WM_REFRESH = 0x8001, 0x8002
 WM_NOTICE = 0x8003
 NIF_INFO, NIN_BALLOONUSERCLICK = 16, 0x405
@@ -96,6 +97,7 @@ free_menu = api(user,'DestroyMenu',w.BOOL,w.HMENU)
 focus = api(user,'SetForegroundWindow',w.BOOL,w.HWND)
 cursor = api(user,'GetCursorPos',w.BOOL,c.POINTER(w.POINT))
 end_menu = api(user,'EndMenu',w.BOOL)
+message_box = api(user,'MessageBoxW',c.c_int,w.HWND,w.LPCWSTR,w.LPCWSTR,w.UINT)
 TASKBAR = register_message('TaskbarCreated')
 
 def location():
@@ -115,6 +117,8 @@ class ArchiveTray:
         self.icons = {}
         self.state = 'busy','正在启动'
         self.stopping = False
+        self.restart_requested = False
+        self.has_reviews = None
         self.registered = False
         self.version4 = False
         self.error = None
@@ -133,6 +137,8 @@ class ArchiveTray:
 
     def update(self, waiting=0, errors=0, inferring=False, working=False):
         value = indicator(waiting, errors, inferring, self.stopping, working)
+        if self.restart_requested:
+            value = 'stop','正在重启，等待当前任务完成'
         if value != self.state:
             self.state = value
             if self.hwnd:
@@ -191,8 +197,19 @@ class ArchiveTray:
         self.showing=bool(set_timer(self.hwnd,2,4500,None))
 
     def _action(self, command):
-        if command==EXIT:
-            (self.root/'运行数据'/'停止监测.flag').write_text('stop',encoding='utf8')
+        if command in (EXIT,RESTART):
+            if self.stopping or self.closed.is_set():return
+            if command==RESTART and self.has_reviews and self.has_reviews():
+                if message_box(self.hwnd,'重启会中断正在进行的审核，并清除尚未保存的审核建议。仍要重启吗？',
+                               '重新启动 PaperDesk',0x134)!=6:return
+            # Only this live tray can request a relaunch. A leftover stop file must never do so.
+            self.restart_requested = command==RESTART
+            try:
+                (self.root/'运行数据'/'停止监测.flag').write_text('stop',encoding='utf8')
+            except OSError:
+                self.restart_requested = False
+                self.popup('操作未完成','无法写入停止标记，请检查运行数据目录的权限。')
+                return
             self.stopping = True
             self.update()
         elif command in LINKS:
@@ -208,6 +225,7 @@ class ArchiveTray:
                 add_item(menu,0,key,name)
             default_item(menu,1,0)
             add_item(menu,0x800,0,None)
+            add_item(menu,int(self.stopping),RESTART,'重新启动 PaperDesk')
             add_item(menu,int(self.stopping),EXIT,'退出归档助手')
             point=w.POINT()
             cursor(c.byref(point))
