@@ -105,7 +105,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(200,payload,kind)
             if self.path=="/api/review":
                 from paper_review import handle
+                jobs = self.server.review_jobs
+                op = data.get('op')
+                if op == 'assist-start':
+                    jobs.submit(data)
+                    return self.answer(200,jobs.snapshot())
+                if op == 'assist-status':
+                    return self.answer(200,jobs.snapshot(data.get('version')))
                 result=handle(self.server.folder,data)
+                if op in ('list','rescan'):
+                    result['reviews'] = jobs.snapshot()
+                if op in ('save','trash','restore'):
+                    jobs.forget(result['id'])
                 if self.server.notice and data.get('op')=='save':
                     self.server.notice('题录已保存 · 已归档',result['path'].rsplit('/',1)[-1][:125])
                 return self.answer(200,result)
@@ -140,7 +151,9 @@ class Handler(BaseHTTPRequestHandler):
 class Service(ThreadingHTTPServer):
     allow_reuse_address=False
     def __init__(self,folder=HERE/"运行数据",port=PORT):
+        from review_assist import ReviewJobs
         self.folder=Path(folder).resolve()
+        self.review_jobs=ReviewJobs(self.folder)
         self.notice=None
         self.desktop=None
         self.db=Store(folder)
@@ -202,7 +215,7 @@ def main():
         return
     print("论文工作台 · 模型设置",URL,"  关闭此窗口或按 Ctrl+C 停止。",flush=True)
     try:
-        while not args.idle or time.monotonic()-srv.last<args.idle:
+        while not args.idle or srv.review_jobs.active() or time.monotonic()-srv.last<args.idle:
             time.sleep(1)
     except KeyboardInterrupt:
         pass

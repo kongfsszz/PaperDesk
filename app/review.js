@@ -6,8 +6,8 @@ function msg(s,err=false){$('alert').hidden=!err||!s;$('message').hidden=err||!s
 function fail(e){if($('modal').open)$('modal').close();msg(e.message||'无法完成操作，请刷新。',true);$('alert').scrollIntoView({block:'nearest'})}
 function button(s,f,c=''){const b=make('button',s,c);b.type='button';b.onclick=()=>{if(!busy)Promise.resolve().then(()=>f(b)).catch(fail)};return b}
 async function request(payload,path='review'){
- const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload)});
- if(r.status===403)throw Error('服务重启或连接失效，请重新打开“待确认核对.html”。');
+ const r=await fetch('/api/'+path,{method:'POST',keepalive:payload.op==='assist-start',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload)});
+ if(r.status===403)throw Object.assign(Error('服务重启或连接失效，请重新打开“待确认核对.html”。'),{expired:true});
  if(!r.ok)throw Error((await r.json()).error||'本机服务未能完成操作。');
  return path==='review'?r.json():r.blob()
 }
@@ -80,7 +80,7 @@ function swap(d){
  if(busy||!abandon())return;
  edited=false;current=d.id;msg('');
  if(!rows.includes(d)){$('query').value='';$('filter').value='all'}
- draw();reveal()
+ Desk.route('paper='+current,true);draw();reveal()
 }
 function reveal(){
  const active=$('queue').querySelector('[aria-current=true]');
@@ -121,6 +121,55 @@ function input(parent,name,label,value,max=200,wide=false,lines=0){
  const l=make('label',label,wide?'wide':''),t=make(lines?'textarea':'input');t.id=name;t.maxLength=max;t.value=value||'';
  if(lines)t.rows=lines;l.append(t);parent.append(l);return t
 }
+// Progress belongs to each document, independent of the currently mounted form.
+let jobs=new Map(),jobVersion=-1,jobTimer,polling=false,refreshReader=null;
+const submitting=new Set(),submitErrors=new Map();
+function jobFor(d){
+ const job=jobs.get(d.id);
+ return job?.rev===d.rev?job:null
+}
+function jobLabel(d){
+ const j=jobFor(d);
+ if(submitting.has(d.id))return '正在提交';
+ if(submitErrors.has(d.id))return '提交未确认';
+ if(!j)return '';
+ return {queued:j.ahead?'排队中 · 前面 '+j.ahead+' 篇':'即将开始',searching:'检索中',waiting:'等待模型',
+  reviewing:'AI 审核中',done:j.mode==='ai'?'AI 已完成':'题录已查到',partial:'需复查',error:'失败 · 可重试'}[j.phase]
+}
+function paintJobs(){
+ for(const node of $('queue').querySelectorAll('.job-label')){
+  const d=docs.get(Number(node.dataset.id)),j=jobFor(d),label=jobLabel(d);
+  node.hidden=!label;
+  if(node.textContent!==label)node.textContent=label;
+  node.className='job-label badge '+(submitErrors.has(d.id)||['error','partial'].includes(j?.phase)?'amber':j?.done?'':'blue')
+ }
+ refreshReader?.()
+}
+function acceptJobs(snapshot){
+ if(!snapshot?.jobs||snapshot.version<=jobVersion)return;
+ jobs=new Map(snapshot.jobs.map(j=>[j.id,j]));jobVersion=snapshot.version;
+ for(const j of jobs.values())if(!j.done)submitErrors.delete(j.id);
+ paintJobs()
+}
+function schedulePoll(delay=1100){
+ clearTimeout(jobTimer);
+ if(!document.hidden&&[...jobs.values()].some(j=>!j.done))jobTimer=setTimeout(pollJobs,delay)
+}
+async function pollJobs(){
+ if(polling||document.hidden||!data?.reviews)return;
+ polling=true;
+ let delay=1100;
+ try{
+  const snapshot=await request({op:'assist-status',version:jobVersion});
+  $('job-connection').hidden=true;acceptJobs(snapshot)
+ }catch(e){
+  $('job-connection').hidden=false;
+  $('job-connection').textContent=e.expired?e.message:'暂时连不上审核服务，正在恢复进度。请勿重复提交。';
+  delay=e.expired?0:3500
+ }finally{polling=false;if(delay)schedulePoll(delay)}
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pollJobs()});
+window.addEventListener('pageshow',e=>{if(e.persisted)pollJobs()});
 function reviewTools(d,form,area){
  const tools=make('div',undefined,'review-tools'),bar=make('div',undefined,'wrap');
  const ai=button('AI 一键审核',()=>run('ai'),'primary'),lookup=button('仅查题录',()=>run('lookup'));
@@ -128,18 +177,35 @@ function reviewTools(d,form,area){
  out.setAttribute('role','status');
  bar.append(ai,lookup);tools.append(bar,help,out);area.append(tools);
  const fields={venue:'刊会',year:'年份',doi:'DOI',topic:'研究方向',zh:'中文题名',abstract:'原文摘要'};
- let running=false,version=0;
- function availability(){
+ let displayed='';
+ function show(){
+  const job=jobFor(d),sending=submitting.has(d.id),problem=submitErrors.get(d.id);
+  const running=sending||!!job&&!job.done;
   const draft=d.venue==='稿件'||$('type').value==='draft';
   lookup.disabled=draft||running;ai.disabled=draft||running||!data.reviewModel;
+  ai.textContent=job?.mode==='ai'&&job.done?(job.phase==='done'?'重新审核':'重试审核'):'AI 一键审核';
   help.textContent=draft?'未发表稿件仅在本机人工核对。':'Crossref 只接收 DOI 或原题。'+
     (data.reviewModel?'AI 审核还会将本篇题录、首页及摘要片段和检索结果发给问答模型（'+data.reviewModel+'）。':'请先在模型设置中选择问答模型。')
+  const key=[job?.number,job?.phase,job?.ahead,sending,problem].join('|');
+  if(displayed===key)return;
+  displayed=key;out.replaceChildren();
+  if(draft)return;
+  if(problem)out.append(make('p',problem,'review-warn'));
+  if(running){
+   out.append(make('p',data.reviews?jobLabel(d)+'。可切换文献或离开本页，后台会继续处理。':'正在核对，请留在当前页面。下次启动 PaperDesk 后支持后台审核。'));return
+  }
+  if(!job)return;
+  if(job.title!==$('originalTitle').value||job.doi!==$('doi').value||job.type!==$('type').value){
+   out.append(make('p','题名、DOI 或文献类型与上次查询不同，请按当前信息重新查询。','sub'));return
+  }
+  if(job.error)out.append(make('p',job.error,'review-warn'));
+  else render(job.result)
  }
  function invalidate(){
-  version++;out.replaceChildren();availability()
+  displayed='';show()
  }
  for(const key of ['type','originalTitle','doi'])$(key).addEventListener('input',invalidate);
- availability();
+ refreshReader=show;
  function apply(values,source){
   const chosen=Object.entries(values).filter(([key,value])=>value&&$(key).value!==value);
   if(!chosen.length)return;
@@ -211,22 +277,29 @@ function reviewTools(d,form,area){
   refresh()
  }
  async function run(mode){
-  if(running)return;
-  const token=++version;
-  running=true;availability();
-  out.replaceChildren(make('p',mode==='ai'?'正在检索题录并核对原文，可继续查看这篇论文…':'正在通过 Crossref 检索题录…'));
+  const previous=jobFor(d);
+  if(!out.isConnected||submitting.has(d.id)||(previous&&!previous.done))return;
+  submitting.add(d.id);submitErrors.delete(d.id);paintJobs();
   try{
-   const r=await request({op:'assist',id:d.id,rev:d.rev,revision:data.revision,mode,confirm:true,
-       title:$('originalTitle').value,doi:$('doi').value,type:$('type').value});
-   if(out.isConnected&&token===version)render(r)
+   const payload={id:d.id,rev:d.rev,revision:data.revision,mode,confirm:true,previous:previous?.number,
+       title:$('originalTitle').value,doi:$('doi').value,type:$('type').value};
+   if(data.reviews)acceptJobs(await request({...payload,op:'assist-start'}));
+   else{
+    // Updated assets may be served by a still-running previous desktop process.
+    const result=await request({...payload,op:'assist'});
+    jobs.set(d.id,{...payload,result,done:true,phase:'done'})
+   }
   }catch(e){
-   if(out.isConnected&&token===version)out.replaceChildren(make('p',e.message,'review-warn'))
+   submitErrors.set(d.id,e.message);
+   if(!e.expired)await pollJobs()
   }finally{
-   running=false;if(out.isConnected)availability()
+   submitting.delete(d.id);paintJobs();schedulePoll()
   }
  }
+ show()
 }
 function reader(){
+ refreshReader=null;
  const box=$('reader');box.replaceChildren();
  const d=docs.get(current);
  if(!d||!rows.includes(d)){
@@ -316,9 +389,13 @@ function draw(){
  for(const d of rows){
    const b=button('',()=>{if(d.id!==current)swap(d)},'item'),title=make('span',undefined,'row');
    title.append(make('span','文献 '+d.id,'sub'),tag(d));b.append(title,make('b',d.zh),make('span',bin?'已移入回收站':d.reason,'sub'));
+   if(!bin){
+    const mark=badge('','job-label');mark.dataset.id=d.id;mark.hidden=true;
+    title.insertBefore(mark,title.lastChild)
+   }
    b.setAttribute('aria-current',String(d.id===current));b.dataset.id=d.id;list.append(b)
  }
- reader()
+ reader();paintJobs()
 }
 function mode(trash,id=0,restore=false){
  Desk.route(trash?'trash':id?'paper='+id:'',restore);
@@ -328,6 +405,7 @@ function mode(trash,id=0,restore=false){
 }
 async function update(full=false,id=0,keep=false){
  const value=await request({op:full?'rescan':'list'});
+ acceptJobs(value.reviews);schedulePoll();
  data=value;docs=new Map(data.rows.map(x=>[x.id,x]));links=new Map();
  for(const p of data.pairs)for(const [a,b] of [[p.a,p.b],[p.b,p.a]]){
    if(!links.has(a))links.set(a,[]);
@@ -364,6 +442,7 @@ async function save(d,op,payload){
  try{
   msg('正在核对文件并更新目录…');
   const result=await request({op,id:d.id,rev:d.rev,...payload});
+  submitErrors.delete(d.id);
   edited=false;await update(false,next,true);
   msg('文献 '+d.id+' '+({save:'已归档',trash:'已移至回收站，可还原',restore:'已还原到待确认'}[op])+
       (result.links?'。已同步 '+result.links+' 个快捷方式':'')+(result.skipped?'。已变动的快捷方式保持原状':'')+'。'+result.warning);

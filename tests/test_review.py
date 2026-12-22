@@ -2,6 +2,8 @@
 import json
 import os
 import tempfile
+import threading
+import time
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -119,6 +121,52 @@ class ReviewTest(unittest.TestCase):
         r=self.op('save',choice=dict(self.choice,type='draft',year='',venue=''))
         self.assertIn('/稿件/未发表/',r['path'])
         self.assertEqual(self.row(1)['year'],'')
+
+    @patch('review_assist.public_records', return_value=[])
+    @patch('review_assist.invoke')
+    def test_review_queue(self,invoke,lookup):
+        from review_assist import ReviewJobs
+        jobs=ReviewJobs(self.state)
+        requests=[dict(id=n,rev=self.row(n)['rev'],title=f'Study {n}',doi='',mode='ai',revision=0,
+                       confirm=True,type='published') for n in (1,2,3)]
+        entered,release=threading.Event(),threading.Event()
+        def reply(profile,key,text):
+            title=json.loads(text.splitlines()[-1])['paper']['title']
+            if title=='Study 1':
+                entered.set()
+                release.wait(4)
+            return dict(reply=json.dumps(dict(reason=title)),model='fixture')
+        invoke.side_effect=reply
+        def wait_for(predicate):
+            deadline=time.monotonic()+4
+            while not predicate():
+                self.assertLess(time.monotonic(),deadline)
+                time.sleep(.01)
+        try:
+            with research._ai:
+                jobs.submit(requests[0])
+                wait_for(lambda:jobs.snapshot()['jobs'][0]['phase']=='waiting')
+                self.assertFalse(invoke.called)
+            self.assertTrue(entered.wait(3))
+            jobs.submit(requests[1])
+            jobs.submit(requests[0])
+            jobs.submit(requests[1])
+            jobs.submit(requests[2])
+            jobs.forget(3)
+            state=jobs.snapshot()
+            self.assertEqual([(j['phase'],j['ahead']) for j in state['jobs']],[('reviewing',0),('queued',1)])
+            self.assertNotIn('jobs',jobs.snapshot(state['version']))
+        finally:
+            release.set()
+            wait_for(lambda:not jobs.active())
+        jobs.submit(requests[0])  # Stale tab resubmitting a finished request.
+        results=jobs.snapshot()['jobs']
+        self.assertEqual([(j['id'],j['result']['reason']) for j in results],[(1,'Study 1'),(2,'Study 2')])
+        self.assertEqual((invoke.call_count,lookup.call_count),(2,2))
+        self.assertEqual(self.row(1)['rev'],self.live['rev'])
+        self.assertEqual(self.src.read_bytes(),self.raw)
+        jobs.forget(1)
+        self.assertEqual([j['id'] for j in jobs.snapshot()['jobs']],[2])
 
     @patch('review_assist.invoke')
     @patch('citations.requests.Session')

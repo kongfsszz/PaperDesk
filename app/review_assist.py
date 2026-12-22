@@ -3,6 +3,7 @@ from contextlib import closing
 import json
 import os
 import re
+import threading
 
 from archive import snapshot
 from citations import DOI, crossref_matches, doi
@@ -22,13 +23,18 @@ abstract 只定位有把握的原文摘要，给出同一页正文开头和末�
 """
 
 
-def pending(state, data, previous=None):
+def pending_record(state, data):
     rid = data.get('id')
     check(type(rid) is int and rid > 0, '请先选择一篇待确认的文献。')
     with closing(get_db(state)) as db:
         row = db.execute('SELECT id,info,path,digest,pending FROM records WHERE id=? AND pending=0', (rid,)).fetchone()
     doc = identify(*row) if row else None
     check(doc and is_wait(doc) and doc['rev'] == data.get('rev'), '待确认记录已变更，请刷新清单。')
+    return doc
+
+
+def pending(state, data, previous=None):
+    doc = pending_record(state, data)
     path = valid_path(state.parent, doc)
     snap = snapshot(path)
     if previous is None:
@@ -106,18 +112,12 @@ def evidence(obj, pages):
 
 
 def examine(store, fields, pages, matches):
-    from research import _ai
     profile, key = store.credentials(task_profile(store.providers, store.routes['ask']))
     # Do not send local paths, the full file, notes, or metadata of other papers.
     pages = {n: re.sub(r'[\w.+-]+@[\w.-]+\.\w+|[a-zA-Z]:[\\/]\S+|\b\d{10,}\b', '[已隐藏]', t) for n,t in pages.items()}
     payload = dict(paper=fields, pages=pages, crossref=[
         {k: row.get(k, '') for k in ('title', 'venue', 'year', 'doi', 'sameTitle')} for row in matches])
-    if not _ai.acquire(blocking=False):
-        raise Problem('问答模型正忙，请稍后重试。')
-    try:
-        response = invoke(profile, key, INSTRUCTIONS + json.dumps(payload, ensure_ascii=False))
-    finally:
-        _ai.release()
+    response = invoke(profile, key, INSTRUCTIONS + json.dumps(payload, ensure_ascii=False))
     try:
         text = response['reply'].strip()
         obj = json.loads(text[text.index('{'):text.rindex('}')+1])
@@ -135,7 +135,7 @@ def examine(store, fields, pages, matches):
         raise Problem('模型响应无法核对，仍可查看检索结果。') from exc
 
 
-def inspect_pending(state, data):
+def inspect_pending(state, data, progress=lambda stage: None):
     meta, path, snap = pending(state, data)
     if data['op'] == 'folder':
         os.startfile(str(path.parent))
@@ -153,6 +153,7 @@ def inspect_pending(state, data):
     if use_ai:
         store = Store(state)
         check(store.rev == data.get('revision'), '模型设置已变更，请刷新后重新核对。')
+    progress('searching')
     result = dict(records=[], suggestions=[], warnings=[])
     try:
         records = public_records(title, identifier)
@@ -169,9 +170,14 @@ def inspect_pending(state, data):
             result['warnings'].append('原文片段含敏感标记，已跳过模型调用。')
         else:
             try:
-                pending(state, data, snap)  # The record can be removed during network I/O.
-                check(Store(state).rev == store.rev, '模型设置已变更，请刷新后重试。')
-                result.update(examine(store, fields, pages, result['records']))
+                from research import _ai
+                progress('waiting')
+                with _ai:
+                    # A different feature can hold the model while the record or route changes.
+                    pending(state, data, snap)
+                    check(Store(state).rev == store.rev, '模型设置已变更，请刷新后重试。')
+                    progress('reviewing')
+                    result.update(examine(store, fields, pages, result['records']))
             except Problem as exc:
                 result['warnings'].append(str(exc))
     if not any(s['field'] == 'abstract' for s in result['suggestions']):
@@ -182,3 +188,90 @@ def inspect_pending(state, data):
                 break
     pending(state, data, snap)
     return result
+
+
+class ReviewJobs:
+    """One in-memory queue per local service. Only the worker owns the slow calls."""
+    LIMIT = 64
+
+    def __init__(self, state):
+        self.state = state
+        self.lock = threading.Lock()
+        self.jobs = {}
+        self.workers = set()
+        self.version = 0
+
+    def submit(self, data):
+        rid, mode = data.get('id'), data.get('mode')
+        check(data.get('confirm') is True and mode in ('ai','lookup'), '请明确选择审核方式。')
+        query = {k: data.get(k) for k in ('id','rev','revision','title','doi','type','mode')}
+        check(query['type'] in ('published','preprint','thesis'), '未发表稿件请在本机人工核对。')
+        clean(query, 'title', 900, True)
+        clean(query, 'doi', 350)
+        pending_record(self.state, query)
+        with self.lock:
+            old = self.jobs.get(rid)
+            if old and old['rev'] == query['rev']:
+                # Duplicate clicks, including requests from a tab with a stale view, reuse the job.
+                if not old['done'] or old['number'] != data.get('previous'):
+                    return
+            self.jobs.pop(rid, None)
+            if len(self.jobs) >= self.LIMIT:
+                discard = next((i for i, job in self.jobs.items() if job['done']), None)
+                check(discard is not None, '审核队列已满，请等前面的任务完成。')
+                del self.jobs[discard]
+            self.version += 1
+            self.jobs[rid] = dict(query, number=self.version, phase='queued', done=False)
+            # A metadata-only lookup never has to wait for the model.
+            if mode not in self.workers:
+                self.workers.add(mode)
+                threading.Thread(target=self._run, args=(mode,), name='review-'+mode, daemon=True).start()
+
+    def forget(self, rid):
+        with self.lock:
+            if self.jobs.pop(rid, None):
+                self.version += 1
+
+    def snapshot(self, version=None):
+        with self.lock:
+            if version == self.version:
+                return dict(version=version)
+            ahead = {'ai': 0, 'lookup': 0}
+            jobs = []
+            for job in self.jobs.values():
+                jobs.append(dict(job, ahead=ahead[job['mode']]))
+                if not job['done']:
+                    ahead[job['mode']] += 1
+            return dict(version=self.version, jobs=jobs)
+
+    def active(self):
+        with self.lock:
+            return bool(self.workers)
+
+    def _run(self, mode):
+        while True:
+            with self.lock:
+                job = next((j for j in self.jobs.values() if j['mode'] == mode and not j['done']), None)
+                if job is None:
+                    self.workers.remove(mode)
+                    return
+                request = dict(job, confirm=True, op='assist')
+
+            def progress(phase):
+                with self.lock:
+                    check(self.jobs.get(job['id']) is job, '此文献已退出待确认列表。')
+                    job['phase'] = phase
+                    self.version += 1
+
+            try:
+                result = inspect_pending(self.state, request, progress)
+                ok = result.get('reason') if mode == 'ai' else result['records']
+                outcome = dict(phase='done' if ok else 'partial', result=result)
+            except Problem as exc:
+                outcome = dict(phase='error', error=str(exc))
+            except Exception:
+                outcome = dict(phase='error', error='未能完成本篇核对，请检查原件、模型设置和网络后重试。')
+            with self.lock:
+                if self.jobs.get(job['id']) is job:
+                    job.update(outcome, done=True)
+                    self.version += 1
