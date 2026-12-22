@@ -55,6 +55,9 @@ def doi_for(text,sub):
     return ''
 
 def extract_abs(text):
+    from abstracts import chinese
+    found=chinese([text])
+    if found:return found['abstract'],True
     t=unicodedata.normalize('NFKC',text).replace('\u00ad','')
     for match in ABSTRACT.finditer(t):
         if match.start()>7800:break
@@ -134,8 +137,14 @@ def inspect(path, source='收件箱', historical=False):
                 stem=re.sub(r'(?:[_＿][\u4e00-\u9fff]{2,5})?(?:\s*\(\d+\))?$','',p.stem).replace('_',' ')
                 if plausible(stem):title,ts=stem,'文件名'
             row.update(title=title,ts=ts)
-            abstract,ended=extract_abs(first)
-            page_no=1 if abstract else 0
+            from abstracts import pdf_abstract
+            detected=pdf_abstract(doc,title,thesis)
+            if detected:
+                row.update(detected)
+                abstract,ended,page_no=detected['abstract'],True,detected['page']
+            else:
+                abstract,ended=extract_abs(first)
+                page_no=1 if abstract else 0
             extra=0
             if not abstract and len(doc)>1 and (thesis or len(compact)>120 or (not historical and len(doc)<150)):
                 for i in range(1,min(len(doc),14 if thesis else (5 if len(doc)>40 else 2))):
@@ -149,7 +158,7 @@ def inspect(path, source='收件箱', historical=False):
             doi=doi_for(first,meta.get('subject',''))
             prelim=bool(PAPER.search(compact[:1800]+compact[-700:]) or doi or venue)
             row.update(abstract=abstract,page=page_no,ended=ended,venue=venue,year=year,basis=way,doi=doi,thesis=thesis)
-            if len(compact)<40 and extra<70:return stop('首页文字不可提取','scan' if len(doc)>1 else 'excluded')
+            if len(compact)<40 and extra<70 and not abstract:return stop('首页文字不可提取','scan' if len(doc)>1 else 'excluded')
             if len(doc)==1 and not abstract:return stop('单页图表或非论文','excluded')
             if not abstract and not prelim and not thesis:return stop('未找到论文标识','other')
             if thesis or (abstract and (prelim or len(abstract)>=170)) or (prelim and len(doc)>=2 and (venue or doi) and title):

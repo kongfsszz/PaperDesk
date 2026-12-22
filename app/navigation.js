@@ -43,7 +43,13 @@ const Desk=(()=>{
  async function library(payload,binary=false){
   const response=await fetch('/api/library',{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload)});
   if(response.status===403)throw Error('连接已过期，请从托盘重新打开论文库。');
-  if(!response.ok)throw Error((await response.json()).error||'无法打开，请稍后重试。');
+  if(!response.ok){
+   const reason=(await response.json()).error;
+   if(payload.op==='open-original'&&response.status===400&&reason==='请检查输入内容。'){
+    throw Object.assign(Error('当前后台还不支持直接打开原文。请先保存修改，右键托盘图标，选择“重新启动 PaperDesk”，再从托盘打开工作台。'),{restartRequired:true})
+   }
+   throw Error(reason||'无法打开，请稍后重试。')
+  }
   return binary?response.blob():response.json()
  }
  function openOriginal(rid){

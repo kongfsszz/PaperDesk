@@ -140,6 +140,24 @@ def inspect_pending(state, data, progress=lambda stage: None):
     if data['op'] == 'folder':
         explorer_window.show(path,select=True)
         return dict(opened=True)
+    if data['op'] == 'extract-abstract':
+        from abstracts import chinese, pdf_abstract
+        if path.suffix.lower() == '.caj':
+            from caj_reader import read_pages
+            result = chinese(read_pages(path)[:15], meta.get('title', ''))
+        else:
+            import fitz
+            with fitz.open(str(path)) as doc:
+                result = pdf_abstract(doc, meta.get('title',''), meta.get('venue')=='学位论文', meta.get('page') or 0)
+                if not result:
+                    for page in range(min(len(doc), 3)):
+                        text, ended = extract_abs(doc[page].get_text())
+                        if text and ended:
+                            result = dict(abstract=text, page=page+1, ended=True, extraction='原文摘要栏')
+                            break
+        pending(state, data, snap)
+        check(result, '未找到边界明确的摘要。请打开原文核对，现有内容未改动。')
+        return result
     check(data.get('confirm') is True and data.get('mode') in ('ai','lookup'), '请明确选择审核方式。')
     use_ai = data['mode'] == 'ai'
     title = clean(data, 'title', 900, True)

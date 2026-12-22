@@ -103,6 +103,7 @@ def book_record(r,ai):
     elif item['kind']=='CAJ' and not item.get('abstract'):reasons.append('CAJ 仅题录，摘要待核')
     elif not item.get('abstract'):reasons.append('未发现可用摘要')
     elif 'OCR' in item.get('extraction',''):reasons.append('OCR 待核')
+    elif item.get('extraction')=='ACM 分类栏前的无标题摘要':reasons.append('无标题摘要待核')
     elif not item.get('ended'):reasons.append('摘要边界待核')
     if '冲突' in item.get('basis',''):reasons.append('出版信息冲突')
     item['reason']='、'.join(reasons)

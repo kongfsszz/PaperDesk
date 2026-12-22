@@ -36,7 +36,7 @@ def improve(r,p):
         page=d[n]
         t=norm(page.get_text())
         block=labelled_block(page)
-        if block:
+        if block and not r.get('extraction'):
             r.update(abstract=block,page=n+1,ended=True,extraction='正文摘要栏')
         if re.search(r"^(?:\.\s*\. |(?:IEEE )?Paper (?:Template|Title)|Title: Please|Conference title|128-TACCL|ECOC 2022 Paper|arxiv:|Word template)|\ufffd",r['title'],re.I):
             name,_=title_for(page,{})
@@ -48,7 +48,8 @@ def improve(r,p):
                 if len(txt)>315 and not re.search(r'@\w+|University,|^1\. |^Received\b',txt):
                     r.update(abstract=txt,page=n+1,ended=True,extraction='按刊头下摘要区提取')
                     break
-        r['abstract']=tidy_abstract(r.get('abstract',''))
+        if not r.get('extraction','').startswith('中文摘要'):
+            r['abstract']=tidy_abstract(r.get('abstract',''))
         if not r['abstract']:r['page']=0
         elif not re.search(r'[。!?.！？”）)]$|https?://\S+$',r['abstract']):
             r['ended']=False

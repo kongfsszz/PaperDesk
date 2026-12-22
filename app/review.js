@@ -32,28 +32,37 @@ $('close').onclick=()=>$('modal').close();
 function clearPreview(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];viewID++}
 $('modal').onclose=clearPreview;
 async function openPaper(d,n){
- if(!n||d.kind!=='PDF')return Desk.openOriginal(d.id);
- const doc=await request({rid:d.id},'paper'),url=URL.createObjectURL(doc);
- const a=make('a');a.href=url+'#page='+n;a.rel='noopener';a.target='_blank';
- a.click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+ if(n&&d.kind==='PDF')return pageView(d,{page:n});
+ try{return await Desk.openOriginal(d.id)}
+ catch(e){
+  if(!e.restartRequired||d.kind!=='PDF')throw e;
+  return pageView(d,{notice:e.message})
+ }
 }
 function pairView(a,b,match){
- const v=match.visual||{},body=dialog('并排核对原文',true);
+ return pageView(a,{b,match})
+}
+function pageView(a,{b,match,page=1,notice}){
+ const v=match?.visual||{},body=dialog(b?'并排核对原文':'原文预览',true);
  const toolbar=make('div',undefined,'row'),arrows=make('div',undefined,'wrap'),hint=make('span','','sub'),sheets=make('div',undefined,'pages');
- let n=v.diff?.[0]||1;
- const count=Math.max(1,Number(a.pages||0),Number(b.pages||0));
+ if(!b)sheets.classList.add('single');
+ let n=v.diff?.[0]||page;
+ const count=Math.max(1,Number(a.pages||0),Number(b?.pages||0));
  const prev=button('上一页',()=>refresh(n-1)),next=button('下一页',()=>refresh(n+1));
  const alt=button('放大',t=>{const z=sheets.classList.toggle('zoom');t.textContent=z?'适应宽度':'放大'});
  arrows.append(prev,hint,next,alt);
  for(const num of v.diff||[])arrows.append(button('差异页 '+num,()=>refresh(num),'link'));
- toolbar.append(arrows,make('span',explain(match),'sub'));body.append(toolbar,sheets);
+ toolbar.append(arrows);
+ if(b||notice)toolbar.append(make('span',notice||explain(match),'sub'));
+ body.append(toolbar,sheets);
  async function refresh(number){
   n=number;clearPreview();const cursor=viewID;
   hint.textContent='文件第 '+n+' 页，共 '+count+' 页';prev.disabled=n===1;next.disabled=n>=count;
   sheets.replaceChildren();
-  await Promise.all([a,b].map(async d=>{
+  await Promise.all((b?[a,b]:[a]).map(async d=>{
    const part=make('section'),row=make('div',undefined,'row'),area=make('div',undefined,'sheet');
-   row.append(make('b',(d.id===a.id?'当前文献 ':'对照文献 ')+d.id+' · '+d.status),button(d.kind==='PDF'?'打开原件 ↗':'打开 CAJ ↗',()=>openPaper(d,n),'link'));
+   row.append(make('b',(d.id===a.id?'当前文献 ':'对照文献 ')+d.id+' · '+d.status));
+   if(!notice)row.append(button(d.kind==='PDF'?'打开原件 ↗':'打开 CAJ ↗',()=>openPaper(d),'link'));
    part.append(row,make('p',(d.sources.join('、')||d.source)+'　·　'+(d.original||d.fileName),'sub'),area);sheets.append(part);
    if(d.kind!=='PDF'){area.textContent='CAJ 请用对应阅读器打开原件。';return}
    if(d.pages&&n>+d.pages){area.textContent='此版本没有这一页。';return}
@@ -327,7 +336,8 @@ function reader(){
  const compare=comparison(d);if(compare)box.append(compare);
  const section=make('div',undefined,'box'),reason=make('div',undefined,'row');
  reason.append(make('h3','待核对　'+d.reason));
- if(d.page&&d.kind==='PDF')reason.append(button('定位摘要页 '+d.page+' ↗',()=>openPaper(d,d.page),'link'));
+ const locate=button('',()=>openPaper(d,Number(pageNum.value)),'link');
+ if(d.kind==='PDF')reason.append(locate);
  section.append(reason,make('p',tip(d)));box.append(section);
  const form=make('div',undefined,'grid');box.append(form);
  const labelType=make('label','文献类型'),type=picker([['published','期刊或会议论文'],['draft','未发表稿件'],['thesis','学位论文'],['preprint','预印本']],'type');
@@ -356,7 +366,30 @@ function reader(){
  const abs=input(form,'abstract','原文摘要（不填 AI 概述）',d.abstract,20000,true,4);
  const no=make('input');no.type='checkbox';no.id='noAbstract';const nobox=make('div',undefined,'wide');
  const noLabel=make('label',undefined,'check');noLabel.append(no,' 本版没有可用的原文摘要，仅保留可核实信息');nobox.append(noLabel);form.append(nobox);
- no.onchange=()=>{abs.disabled=no.checked;pageNum.disabled=no.checked};
+ let detected={abstract:d.abstract,page:d.page,pageEnd:d.pageEnd};
+ const lastPage=()=>!no.checked&&abs.value===detected.abstract&&Number(pageNum.value)===detected.page&&detected.pageEnd>detected.page?detected.pageEnd:undefined;
+ function updateLocation(){
+  const n=Number(pageNum.value),end=lastPage();
+  locate.hidden=no.checked||!Number.isInteger(n)||n<1||n>d.pages;
+  locate.textContent='查看摘要原页 '+n+(end?'–'+end:'');
+ }
+ no.onchange=()=>{abs.disabled=no.checked;pageNum.disabled=no.checked;updateLocation()};
+ form.addEventListener('input',updateLocation);updateLocation();
+ const reread=button('重新识别摘要',async b=>{
+  b.disabled=true;
+  try{
+   const result=await request({op:'extract-abstract',id:d.id,rev:d.rev});
+   if(!form.isConnected||current!==d.id)return;
+   if((no.checked||(abs.value.trim()&&abs.value!==result.abstract))&&!confirm('用这次识别的原文替换当前摘要和页码？确认归档前不会写入文献库。'))return;
+   detected=result;no.checked=false;no.onchange();
+   abs.value=result.abstract;pageNum.value=String(result.page);
+   form.dispatchEvent(new Event('input',{bubbles:true}));
+   msg('已按原文填入摘要，请对照文件第 '+result.page+(result.pageEnd?'–'+result.pageEnd:'')+' 页核实，尚未保存。');
+   abs.focus()
+  }finally{b.disabled=false}
+ },'link');
+ reread.title='只读取本地原件，不调用模型或联网';
+ reason.append(reread);
  const evidence=input(form,'evidence','核对依据',type.value==='draft'?'本人核对稿件版本，未作为正式发表记录。':type.value==='thesis'?'原文件封面或扉页':'原文件首页及题录信息',500,true);
  type.addEventListener('change',()=>{evidence.value=type.value==='draft'?'本人核对稿件版本，未作为正式发表记录。':type.value==='thesis'?'原文件封面或扉页':'原文件首页及题录信息'});
  const check=make('input');check.type='checkbox';check.id='checked';const checked=make('label',undefined,'check');
@@ -368,7 +401,7 @@ function reader(){
  right.append(skip,button('确认归档并下一篇',async()=>{
    if(!check.checked){check.focus();throw Error('请先对照原件，勾选页面下方的确认框后再保存。')}
    return save(d,'save',{choice:{type:type.value,venue:venue.value,year:year.value,topic:topic.value,title:$('originalTitle').value,zh:$('zh').value,
-    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,doi:$('doi').value,evidence:evidence.value,checked:check.checked}})
+    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,pageEnd:lastPage(),doi:$('doi').value,evidence:evidence.value,checked:check.checked}})
  },'primary'));
  controls.append(button('删除这份文件…',()=>prepare(d),'remove'),right);box.append(controls)
 }

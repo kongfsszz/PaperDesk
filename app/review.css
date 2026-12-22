@@ -55,6 +55,7 @@ dialog::backdrop{background:#0d2d3b99}
 dialog.preview{width:96vw}.dialogtop{padding:14px 20px;border-bottom:1px solid var(--divider);position:sticky;top:0;background:var(--pd-surface);z-index:4}
 #body{padding:16px 20px;overflow-wrap:anywhere}#body p{margin:9px 0}#body .bar{margin:15px 0 1px;justify-content:flex-end}
 .pages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.pages.single{grid-template-columns:minmax(0,1fr);max-width:1080px;margin-inline:auto}
 .pages section{border:1px solid var(--divider);padding:9px 10px;border-radius:8px}
 .pages img{max-width:100%;display:block;margin:auto}.pages.zoom img{min-width:1040px}.sheet{overflow:auto;max-height:65vh;background:var(--pd-inset)}
 [hidden]{display:none!important}

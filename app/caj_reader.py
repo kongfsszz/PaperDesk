@@ -72,6 +72,12 @@ def caj_info(row,path,pages=None):
     dates=re.findall(r'((?:19|20)\d{2})年\d{1,2}月',front)
     if '学位' in front or '导师' in front or '硕士' in front or '博士' in front:
         row.update(venue='学位论文',year=dates[0] if dates else '',basis='学位论文扉页，年份按封面',thesis=True)
+    from abstracts import chinese
+    detected=chinese(pages[:15],row['title'])
+    if detected:
+        row.update(detected)
+        row['extraction']='CAJ 中文摘要至关键词，文字层可能有误'
+        return row
     for i,t in enumerate(pages[:12]):
         s=normalized(t)
         pos=s[:165].rfind('摘要')

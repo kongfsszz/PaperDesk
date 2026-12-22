@@ -98,6 +98,10 @@ def revised(old,choice):
     check(not p or p.isascii() and p.isdigit() and int(p)>0 and (not old.get('pages') or int(p)<=int(old['pages'])),'请检查摘要所在文件页码。')
     if no_abs:p=''
     if p!=str(old.get('page') or '') or abstract!=' '.join((old.get('abstract') or '').split()):meta.pop('pageEnd',None)
+    if choice.get('pageEnd') is not None and not no_abs:
+        end=choice['pageEnd']
+        check(p and type(end) is int and int(p)<end<=int(old.get('pages') or 0),'请检查摘要结束页。')
+        meta['pageEnd']=end
     if abstract!=' '.join((old.get('abstract') or '').split()):
         # Never present a machine summary of an old abstract as a summary of new text.
         meta['summary']=''
@@ -219,7 +223,7 @@ def operate(state,data):
     op=data.get('op')
     if op=='list':return queue(state)
     if op=='rescan':return queue(state,True)
-    if op in ('assist','folder'):
+    if op in ('assist','folder','extract-abstract'):
         from review_assist import inspect_pending
         return inspect_pending(state,data)
     rid=data.get('id')
