@@ -27,6 +27,8 @@ def public(d,sources):
     result={k:meta.get(k,'') for k in ('title','zh','venue','year','doi','page','pageEnd','pages','reason',
                     'basis','verified','topic','kind','status','original','date','extraction','source','filename')}
     if is_wait(d):
+        from review_assist import batch_hold
+        result['batchHold']=batch_hold(meta)
         result['abstract']=meta.get('abstract','')
         result['excerpt']=meta.get('excerpt','')
     result.update(id=d['id'],rev=d['rev'],path=d['path'],deleted=bool(d['pending']==2),

@@ -11,7 +11,14 @@
 <div id="alert" hidden role="alert"></div><div id="message" hidden role="status"></div>
 <p id="job-connection" class="review-warn" role="status" hidden></p>
 <div class="cols">
-<aside><div class="filters"><input type="search" placeholder="搜编号、标题或原文件名" aria-label="筛选文献" id="query">
+<aside><div class="filters">
+<div id="bulk" hidden>
+<button type="button" class="primary" id="bulk-start" disabled><span>AI 一键全部审核</span><span id="bulk-count"></span></button>
+<div id="bulk-progress" role="status" hidden>
+<div class="row"><b id="bulk-title"></b><button type="button" class="link" id="bulk-stop" hidden>停止排队</button></div>
+<progress id="bulk-meter" aria-label="批量审核进度"></progress><div class="sub" id="bulk-detail"></div>
+</div><div id="bulk-hint" class="sub" hidden></div>
+</div><input type="search" placeholder="搜编号、标题或原文件名" aria-label="筛选文献" id="query">
 <select aria-label="核对分类" id="filter"></select><div id="total" class="sub"></div></div><div id="queue"></div></aside>
 <section id="reader" aria-live="polite"></section></div>
 <footer>按 SHA-256 核对文件内容。文字和画面一致的 PDF 仍可能有不同的元数据、附件或批注。仅同题、同 DOI 或同页数的文献请先核对版本。</footer>

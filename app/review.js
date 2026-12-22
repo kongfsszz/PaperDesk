@@ -6,7 +6,8 @@ function msg(s,err=false){$('alert').hidden=!err||!s;$('message').hidden=err||!s
 function fail(e){if($('modal').open)$('modal').close();msg(e.message||'无法完成操作，请刷新。',true);$('alert').scrollIntoView({block:'nearest'})}
 function button(s,f,c=''){const b=make('button',s,c);b.type='button';b.onclick=()=>{if(!busy)Promise.resolve().then(()=>f(b)).catch(fail)};return b}
 async function request(payload,path='review'){
- const r=await fetch('/api/'+path,{method:'POST',keepalive:payload.op==='assist-start',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload)});
+ const body=JSON.stringify(payload),keepalive=['assist-start','assist-batch','assist-stop'].includes(payload.op)&&body.length<60000;
+ const r=await fetch('/api/'+path,{method:'POST',keepalive,headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body});
  if(r.status===403)throw Object.assign(Error('服务重启或连接失效，请重新打开“待确认核对.html”。'),{expired:true});
  if(!r.ok)throw Error((await r.json()).error||'本机服务未能完成操作。');
  return path==='review'?r.json():r.blob()
@@ -138,26 +139,120 @@ function jobFor(d){
  const job=jobs.get(d.id);
  return job?.rev===d.rev?job:null
 }
+let batch=null,batchBusy=false;
+function batchCandidates(list){
+ return list.filter(d=>{
+  if(d.deleted||d.status!=='待确认'||d.batchHold||submitting.has(d.id)||(edited&&d.id===current))return false;
+  const j=jobFor(d);
+  return !j||j.done&&!(j.mode==='ai'&&j.phase==='done')
+ })
+}
+function paintBatch(){
+ if(!data)return;
+ $('bulk').hidden=bin;
+ if(bin)return;
+ const pending=data.rows.filter(d=>!d.deleted&&d.status==='待确认'),count=batchCandidates(pending).length;
+ const remaining=batch?batch.total-batch.finished-batch.stopped:0;
+ const start=$('bulk-start'),stop=$('bulk-stop'),hint=$('bulk-hint'),meter=$('bulk-meter');
+ start.disabled=batchBusy||!!remaining||!count||!data.reviewModel||!data.reviews?.supportsBatch;
+ start.hidden=remaining>0;
+ $('bulk-count').textContent=count+' 篇';
+ $('bulk-progress').hidden=!batch;
+ if(batch){
+  const waiting=[...jobs.values()].filter(j=>j.batch===batch.number&&j.phase==='queued').length;
+  meter.max=batch.total;meter.value=batch.finished;
+  const label=remaining?'AI 审核中':batch.stopped?'已停止排队':'本批已结束';
+  $('bulk-title').textContent=label+' · '+batch.finished+' / '+batch.total;
+  stop.hidden=!waiting;stop.disabled=batchBusy;
+  stop.textContent='停止排队';
+  const parts=['完成 '+(batch.finished-batch.issues)+' 篇'];
+  if(batch.issues)parts.push('需复查 '+batch.issues+' 篇');
+  if(waiting)parts.push('排队 '+waiting+' 篇');
+  if(batch.stopped)parts.push('已移出 '+batch.stopped+' 篇');
+  if(batch.skipped)parts.push('跳过 '+batch.skipped+' 篇');
+  $('bulk-detail').textContent=parts.join(' · ')
+ }
+ let message='';
+ if(!data.reviews?.supportsBatch)message='请保存修改后重启 PaperDesk，启用批量审核。';
+ else if(!data.reviewModel)message='请先在模型设置中选择问答模型。';
+ else if(remaining)message='可切换页面。退出托盘会中断审核。';
+ else if(edited)message='当前文献有未保存的修改，本批将跳过。';
+ else if(!count&&pending.length)message='暂无可新增的审核任务。';
+ else if(count&&pending.length!==count)message='自动跳过已完成、进行中或需手动核对的文献。';
+ hint.hidden=!message;hint.textContent=message
+}
+async function sendBatch(payload){
+ if(batchBusy)return;
+ batchBusy=true;paintBatch();
+ try{
+  const status=await request(payload);
+  acceptJobs(status);$('job-connection').hidden=true;
+  msg(payload.op==='assist-stop'?'已停止本批排队，正在处理的文献会继续完成。':'已提交后台审核。请逐篇查看建议并确认归档。')
+ }catch(e){
+  fail(e);
+  if(!e.expired)await pollJobs()
+ }finally{batchBusy=false;paintBatch();schedulePoll()}
+}
+function confirmBatch(){
+ if(bin||busy||batchBusy)return;
+ const all=batchCandidates(data.rows),visible=batchCandidates(rows);
+ if(!all.length)return;
+ const body=dialog('AI 一键全部审核'),choices=[['all','全部待确认中可审核的 '+all.length+' 篇']];
+ if(visible.length&&visible.length!==all.length)choices.push(['visible','仅当前筛选中可审核的 '+visible.length+' 篇']);
+ const scope=picker(choices,'bulk-scope'),caption=make('label','审核范围','bulk-scope');
+ caption.append(scope);
+ const summary=make('p'),bar=make('div',undefined,'bar');
+ const cancel=button('取消',()=>$('modal').close());
+ const start=button('',()=>{
+  const list=scope.value==='visible'?visible:all;
+  const items=list.map(d=>[d.id,d.rev,jobFor(d)?.number??null]);
+  $('modal').close();
+  return sendBatch({op:'assist-batch',items,revision:data.revision,confirm:true})
+ },'primary');
+ function describe(){
+  const list=scope.value==='visible'?visible:all;
+  const retries=list.filter(d=>jobFor(d)?.mode==='ai').length;
+  summary.textContent='使用 '+data.reviewModel+' 逐篇审核，共 '+list.length+' 篇'+(retries?'，含 '+retries+' 篇重试':'')+'。模型调用会使用相应额度。';
+  start.textContent='开始审核 '+list.length+' 篇'
+ }
+ scope.onchange=describe;describe();
+ bar.append(cancel,start);
+ body.append(caption,summary,make('p','Crossref 接收论文题名或 DOI。问答模型会收到题录、首页和摘要片段及检索结果。','sub'),
+  make('p','切换页面后后台继续处理。审核只生成建议，请逐篇确认。退出托盘前请保存需要保留的建议。','sub'),bar);
+ cancel.focus()
+}
+$('bulk-start').onclick=confirmBatch;
+$('bulk-stop').onclick=()=>{
+ if(!batch||batchBusy)return;
+ const number=batch.number;
+ if(confirm('停止本批尚未开始的审核？已完成的建议会保留，正在处理的一篇会继续完成。'))sendBatch({op:'assist-stop',batch:number})
+};
 function jobLabel(d){
  const j=jobFor(d);
  if(submitting.has(d.id))return '正在提交';
  if(submitErrors.has(d.id))return '提交未确认';
- if(!j)return '';
- return {queued:j.ahead?'排队中 · 前面 '+j.ahead+' 篇':'即将开始',searching:'检索中',waiting:'等待模型',
+ if(!j)return d.batchHold?'手动核对':'';
+ return {starting:'检查原件',queued:j.ahead?'排队中 · 前面 '+j.ahead+' 篇':'即将开始',searching:'检索中',waiting:'等待模型',
   reviewing:'AI 审核中',done:j.mode==='ai'?'AI 已完成':'题录已查到',partial:'需复查',error:'失败 · 可重试'}[j.phase]
 }
 function paintJobs(){
  for(const node of $('queue').querySelectorAll('.job-label')){
   const d=docs.get(Number(node.dataset.id)),j=jobFor(d),label=jobLabel(d);
-  node.hidden=!label;
+  node.hidden=!label;node.title=d.batchHold||'';
   if(node.textContent!==label)node.textContent=label;
   node.className='job-label badge '+(submitErrors.has(d.id)||['error','partial'].includes(j?.phase)?'amber':j?.done?'':'blue')
  }
- refreshReader?.()
+ refreshReader?.();paintBatch()
 }
 function acceptJobs(snapshot){
  if(!snapshot?.jobs||snapshot.version<=jobVersion)return;
- jobs=new Map(snapshot.jobs.map(j=>[j.id,j]));jobVersion=snapshot.version;
+ for(const j of snapshot.jobs){
+  if(!j.reuseResult)continue;
+  const old=jobs.get(j.id);
+  if(old?.number===j.number&&old.result)j.result=old.result;
+  else{jobVersion=-1;setTimeout(pollJobs,0);return}
+ }
+ jobs=new Map(snapshot.jobs.map(j=>[j.id,j]));jobVersion=snapshot.version;batch=snapshot.batch||null;
  for(const j of jobs.values())if(!j.done)submitErrors.delete(j.id);
  paintJobs()
 }
@@ -170,7 +265,7 @@ async function pollJobs(){
  polling=true;
  let delay=1100;
  try{
-  const snapshot=await request({op:'assist-status',version:jobVersion});
+  const snapshot=await request({op:'assist-status',version:jobVersion,compact:jobVersion>=0});
   $('job-connection').hidden=true;acceptJobs(snapshot)
  }catch(e){
   $('job-connection').hidden=false;
@@ -394,7 +489,7 @@ function reader(){
  type.addEventListener('change',()=>{evidence.value=type.value==='draft'?'本人核对稿件版本，未作为正式发表记录。':type.value==='thesis'?'原文件封面或扉页':'原文件首页及题录信息'});
  const check=make('input');check.type='checkbox';check.id='checked';const checked=make('label',undefined,'check');
  checked.append(check,'我已核对当前版本和所填信息，确认保留这份文献。');
- form.oninput=()=>{edited=true;check.checked=false};box.append(checked);
+ form.oninput=()=>{edited=true;check.checked=false;paintBatch()};box.append(checked);
  reviewTools(d,form,section);
  const controls=make('div',undefined,'actions'),right=make('div',undefined,'wrap');
  const skip=button('先跳过',()=>swap(rows[(rows.indexOf(d)+1)%rows.length]));skip.disabled=rows.length<2;

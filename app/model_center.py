@@ -82,9 +82,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.server.last=time.monotonic()
             size=int(self.headers.get('Content-Length','0'))
-            if not 0<size<=140000: return self.answer(413,{"error":"内容过长，请缩短后重试。"})
+            limit=2100000 if self.path=="/api/review" else 140000
+            if not 0<size<=limit: return self.answer(413,{"error":"请求过长，请缩小范围后重试。"})
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict): raise ValueError()
+            if size>140000 and data.get('op')!='assist-batch':
+                return self.answer(413,{"error":"内容过长，请缩短后重试。"})
             if self.path=="/api/desktop":
                 if self.server.desktop is None:return self.answer(403,{"error":"请从当前安装的托盘打开工作台。"})
                 try:result=self.server.desktop(data)
@@ -110,8 +113,14 @@ class Handler(BaseHTTPRequestHandler):
                 if op == 'assist-start':
                     jobs.submit(data)
                     return self.answer(200,jobs.snapshot())
+                if op == 'assist-batch':
+                    jobs.submit_batch(data)
+                    return self.answer(200,jobs.snapshot())
+                if op == 'assist-stop':
+                    jobs.stop_batch(data.get('batch'))
+                    return self.answer(200,jobs.snapshot())
                 if op == 'assist-status':
-                    return self.answer(200,jobs.snapshot(data.get('version')))
+                    return self.answer(200,jobs.snapshot(data.get('version'),data.get('compact') is True))
                 result=handle(self.server.folder,data)
                 if op in ('list','rescan'):
                     result['reviews'] = jobs.snapshot()

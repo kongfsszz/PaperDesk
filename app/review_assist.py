@@ -168,6 +168,8 @@ def inspect_pending(state, data, progress=lambda stage: None):
     check(not meta.get('manuscript') and fields['venue'] != '稿件' and data.get('type') != 'draft'
           and not SENSITIVE.search(title), '未发表稿件或敏感材料请在本机人工核对。')
     pages = excerpts(state, data['id'], meta)
+    if data.get('batch') and any(SENSITIVE.search(t) for t in pages.values()):
+        raise Problem('原文片段含敏感标记，本篇已跳过联网审核。')
     if use_ai:
         store = Store(state)
         check(store.rev == data.get('revision'), '模型设置已变更，请刷新后重新核对。')
@@ -208,9 +210,24 @@ def inspect_pending(state, data, progress=lambda stage: None):
     return result
 
 
+def batch_hold(meta):
+    """Apply the same publication and privacy boundaries before offering a batch."""
+    if meta.get('manuscript') or meta.get('venue') == '稿件' or meta.get('publicationType') == 'draft':
+        return '稿件请手动核对'
+    try:
+        title = clean(meta, 'title', 900, True)
+        identifier = doi(clean(meta, 'doi', 350))
+    except Problem:
+        return '请先检查题名和 DOI'
+    if identifier and not DOI.fullmatch(identifier):
+        return '请先检查 DOI'
+    if SENSITIVE.search(title) or SENSITIVE.search(identifier):
+        return '含敏感标记，请手动核对'
+    return ''
+
+
 class ReviewJobs:
-    """One in-memory queue per local service. Only the worker owns the slow calls."""
-    LIMIT = 64
+    """One job per pending document. Closing a page has no effect on the workers."""
 
     def __init__(self, state):
         self.state = state
@@ -218,6 +235,19 @@ class ReviewJobs:
         self.jobs = {}
         self.workers = set()
         self.version = 0
+        self.batch = None
+
+    def _enqueue(self, query):
+        # Called under the lock. Keep completed suggestions until reviewed, even
+        # when the pending library is larger than the old 64-item queue.
+        self.jobs.pop(query['id'], None)
+        self.version += 1
+        self.jobs[query['id']] = dict(query, number=self.version, phase='queued', done=False)
+
+    def _start(self, mode):
+        if mode not in self.workers:
+            self.workers.add(mode)
+            threading.Thread(target=self._run, args=(mode,), name='review-'+mode, daemon=True).start()
 
     def submit(self, data):
         rid, mode = data.get('id'), data.get('mode')
@@ -230,37 +260,96 @@ class ReviewJobs:
         with self.lock:
             old = self.jobs.get(rid)
             if old and old['rev'] == query['rev']:
-                # Duplicate clicks, including requests from a tab with a stale view, reuse the job.
                 if not old['done'] or old['number'] != data.get('previous'):
                     return
-            self.jobs.pop(rid, None)
-            if len(self.jobs) >= self.LIMIT:
-                discard = next((i for i, job in self.jobs.items() if job['done']), None)
-                check(discard is not None, '审核队列已满，请等前面的任务完成。')
-                del self.jobs[discard]
-            self.version += 1
-            self.jobs[rid] = dict(query, number=self.version, phase='queued', done=False)
-            # A metadata-only lookup never has to wait for the model.
-            if mode not in self.workers:
-                self.workers.add(mode)
-                threading.Thread(target=self._run, args=(mode,), name='review-'+mode, daemon=True).start()
+            self._enqueue(query)
+            self._start(mode)
+
+    def submit_batch(self, data):
+        """Accept only the exact document revisions shown at confirmation."""
+        check(data.get('confirm') is True, '请先确认批量审核范围。')
+        items = data.get('items')
+        check(isinstance(items, list) and items, '没有可审核的文献。')
+        store = Store(self.state)
+        check(store.rev == data.get('revision'), '模型设置已变更，请刷新后重新核对。')
+        task_profile(store.providers, store.routes['ask'])
+        candidates = {}
+        with closing(get_db(self.state)) as db:
+            for ref in items:
+                check(isinstance(ref, list) and len(ref) == 3 and type(ref[0]) is int
+                      and isinstance(ref[1], str) and (ref[2] is None or type(ref[2]) is int),
+                      '批量审核信息不完整，请刷新列表。')
+                rid, rev, previous = ref
+                if rid in candidates:
+                    continue
+                row = db.execute('SELECT id,info,path,digest,pending FROM records WHERE id=? AND pending=0',
+                                 (rid,)).fetchone()
+                if not row:
+                    continue
+                doc = identify(*row)
+                meta = doc['m']
+                if not is_wait(doc) or doc['rev'] != rev or batch_hold(meta):
+                    continue
+                venue = meta.get('venue') or ''
+                kind = ('thesis' if venue == '学位论文' else
+                        'preprint' if re.search('arxiv|预印', venue, re.I) else 'published')
+                candidates[rid] = (previous, dict(id=rid, rev=rev, revision=store.rev, mode='ai',
+                                                  title=meta['title'], doi=meta.get('doi',''), type=kind))
+        with self.lock:
+            if self.batch and any(j.get('batch') and not j['done'] for j in self.jobs.values()):
+                return
+            number = self.version+1
+            count = 0
+            for rid, (previous, query) in candidates.items():
+                old = self.jobs.get(rid)
+                if old and old['rev'] == query['rev']:
+                    # A second tab, a double click, or a completed AI result must
+                    # never silently trigger an extra model call.
+                    if (not old['done'] or old['number'] != previous
+                            or (old['mode'] == 'ai' and old['phase'] == 'done')):
+                        continue
+                self._enqueue(dict(query, batch=number))
+                count += 1
+            check(count, '没有新增审核任务。文献已处理或内容已变化，请刷新列表。')
+            self.batch = dict(number=number, total=count, skipped=len(items)-count,
+                              finished=0, issues=0, stopped=0)
+            self._start('ai')
+
+    def stop_batch(self, number):
+        with self.lock:
+            check(self.batch and type(number) is int and self.batch['number'] == number,
+                  '本批审核已经变化，请刷新后再试。')
+            for rid, job in list(self.jobs.items()):
+                if job.get('batch') == number and job['phase'] == 'queued':
+                    del self.jobs[rid]
+                    self.batch['stopped'] += 1
+                    self.version += 1
 
     def forget(self, rid):
         with self.lock:
-            if self.jobs.pop(rid, None):
+            old = self.jobs.pop(rid, None)
+            if old is not None:
+                if self.batch and old.get('batch') == self.batch['number'] and not old['done']:
+                    self.batch['stopped'] += 1
                 self.version += 1
 
-    def snapshot(self, version=None):
+    def snapshot(self, version=None, compact=False):
         with self.lock:
             if version == self.version:
                 return dict(version=version)
             ahead = {'ai': 0, 'lookup': 0}
             jobs = []
             for job in self.jobs.values():
-                jobs.append(dict(job, ahead=ahead[job['mode']]))
+                item = dict(job, ahead=ahead[job['mode']])
+                if compact and type(version) is int and job.get('finishedVersion', self.version+1) <= version:
+                    if 'result' in item:
+                        del item['result']
+                        item['reuseResult'] = True
+                jobs.append(item)
                 if not job['done']:
                     ahead[job['mode']] += 1
-            return dict(version=self.version, jobs=jobs)
+            return dict(version=self.version, jobs=jobs, batch=dict(self.batch) if self.batch else None,
+                        supportsBatch=True)
 
     def active(self):
         with self.lock:
@@ -273,6 +362,8 @@ class ReviewJobs:
                 if job is None:
                     self.workers.remove(mode)
                     return
+                job['phase'] = 'starting'
+                self.version += 1
                 request = dict(job, confirm=True, op='assist')
 
             def progress(phase):
@@ -291,5 +382,9 @@ class ReviewJobs:
                 outcome = dict(phase='error', error='未能完成本篇核对，请检查原件、模型设置和网络后重试。')
             with self.lock:
                 if self.jobs.get(job['id']) is job:
-                    job.update(outcome, done=True)
                     self.version += 1
+                    job.update(outcome, done=True, finishedVersion=self.version)
+                    if self.batch and job.get('batch') == self.batch['number']:
+                        self.batch['finished'] += 1
+                        if job['phase'] != 'done':
+                            self.batch['issues'] += 1
