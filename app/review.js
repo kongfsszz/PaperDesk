@@ -93,10 +93,13 @@ function swap(d){
  if(!rows.includes(d)){$('query').value='';$('filter').value='all'}
  Desk.route('paper='+current,true);draw();reveal()
 }
-function reveal(){
+function reveal(afterSave=false){
  const active=$('queue').querySelector('[aria-current=true]');
  if(active){const q=$('queue');q.scrollTop+=active.getBoundingClientRect().top-q.getBoundingClientRect().top-6}
- if(innerWidth<860)$('reader').scrollIntoView({block:'start'});else window.scrollTo(0,0)
+ const panel=$('reader');
+ if(innerWidth<=860||afterSave&&panel.getBoundingClientRect().top<$('desk-header').getBoundingClientRect().bottom){
+  panel.scrollIntoView({block:'start'})
+ }else if(!afterSave)window.scrollTo(0,0)
 }
 function comparison(d){
  const matches=related(d.id);
@@ -509,10 +512,13 @@ function reader(){
  reviewTools(d,form,section,candidate,s=>{detected={...s,abstract:s.value}},lastPage);
  const controls=make('div',undefined,'actions'),right=make('div',undefined,'wrap');
  const skip=button('先跳过',()=>swap(rows[(rows.indexOf(d)+1)%rows.length]));skip.disabled=rows.length<2;
- right.append(skip,button('确认归档并下一篇',async()=>{
+ right.append(skip,button('确认归档并下一篇',async b=>{
    if(checked.isConnected&&!check.checked){check.focus();throw Error('请先对照原件，勾选页面下方的确认框后再保存。')}
-   return save(d,'save',{choice:{type:type.value,venue:venue.value,year:year.value,topic:topic.value,title:$('originalTitle').value,zh:$('zh').value,
-    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,pageEnd:lastPage(),doi:$('doi').value,evidence:evidence.value,checked:!checked.isConnected||check.checked}})
+   const choice={type:type.value,venue:venue.value,year:year.value,topic:topic.value,title:$('originalTitle').value,zh:$('zh').value,
+    abstract:no.checked?'':abs.value,noAbstract:no.checked,page:no.checked?'':pageNum.value,pageEnd:lastPage(),doi:$('doi').value,evidence:evidence.value,checked:!checked.isConnected||check.checked};
+   b.disabled=true;b.textContent='正在归档…';
+   try{await save(d,'save',{choice})}
+   finally{b.disabled=false;b.textContent='确认归档并下一篇'}
  },'primary'));
  controls.append(button('删除这份文件…',()=>prepare(d),'remove'),right);box.append(controls)
 }
@@ -585,10 +591,14 @@ async function save(d,op,payload){
  const index=rows.indexOf(d),next=rows[index+1]?.id||rows[index-1]?.id||0;
  $('reader').inert=true;
  try{
-  msg('正在核对文件并更新目录…');
+  msg(op==='save'?'':'正在核对文件并更新目录…');
   const result=await request({op,id:d.id,rev:d.rev,...payload});
   submitErrors.delete(d.id);
   edited=false;await update(false,next,true);
+  if(op==='save'&&!result.skipped&&!result.warning){
+   $('total').textContent='共 '+rows.length+' 份　·　文献 '+d.id+' 已归档'+(result.links?'，已同步 '+result.links+' 个快捷方式':'');
+   reveal(true);return
+  }
   msg('文献 '+d.id+' '+({save:'已归档',trash:'已移至回收站，可还原',restore:'已还原到'+d.status}[op])+
       (result.links?'。已同步 '+result.links+' 个快捷方式':'')+(result.skipped?'。已变动的快捷方式保持原状':'')+'。'+result.warning);
   reveal();$('message').scrollIntoView({block:'nearest'})

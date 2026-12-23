@@ -126,8 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     result['reviews'] = jobs.snapshot()
                 if op in ('save','trash','restore'):
                     jobs.forget(result['id'])
-                if self.server.notice and data.get('op')=='save':
-                    self.server.notice('题录已保存 · 已归档',result['path'].rsplit('/',1)[-1][:125])
+                # The review page reports manual saves inline. Keep desktop notices for background imports.
                 return self.answer(200,result)
             if self.path=="/api/notice":
                 sent=bool(self.server.notice and self.server.notice('论文归档助手 · 通知测试','收件和分类完成后，系统会在此处提醒你。',force=True))
