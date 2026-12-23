@@ -164,9 +164,13 @@ class TestCenter(unittest.TestCase):
             self.assertEqual(pdf.content,paper.read_bytes())
             self.assertEqual(pdf.headers['Content-Type'],'application/pdf')
             with patch('library_view.os.startfile') as opened:
-                self.assertEqual(call('open-original',rid=1).json(),{'opened':True})
-                opened.assert_called_once_with(str(paper))
-                opened.reset_mock()
+                preview=call('open-original',rid=1,page=1).json()
+                self.assertEqual((preview['page'],preview['pages']),(1,1))
+                self.assertTrue(preview['image'].startswith('iVBOR'))
+                self.assertIn('reading',preview['text'])
+                self.assertEqual(call('open-original',rid=1,page=2).status_code,400)
+                self.assertEqual(call('open-original',rid=1,source='inbox-show').status_code,400)
+                opened.assert_not_called()
                 for data in ({'path':'unknown.pdf'},{'rid':True},{'rid':-1},{'rid':999}):
                     self.assertEqual(call('open-original',**data).status_code,400)
                 paper.write_bytes(b'changed fixture')

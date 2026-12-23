@@ -32,13 +32,8 @@ function dialog(title,preview=false){
 $('close').onclick=()=>$('modal').close();
 function clearPreview(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];viewID++}
 $('modal').onclose=clearPreview;
-async function openPaper(d,n){
- if(n&&d.kind==='PDF')return pageView(d,{page:n});
- try{return await Desk.openOriginal(d.id)}
- catch(e){
-  if(!e.restartRequired||d.kind!=='PDF')throw e;
-  return pageView(d,{notice:e.message})
- }
+function openPaper(d,n){
+ return Desk.openOriginal(d.id,n||1,d.zh||d.title)
 }
 function pairView(a,b,match){
  return pageView(a,{b,match})
@@ -63,9 +58,9 @@ function pageView(a,{b,match,page=1,notice}){
   await Promise.all((b?[a,b]:[a]).map(async d=>{
    const part=make('section'),row=make('div',undefined,'row'),area=make('div',undefined,'sheet');
    row.append(make('b',(d.id===a.id?'当前文献 ':'对照文献 ')+d.id+' · '+d.status));
-   if(!notice)row.append(button(d.kind==='PDF'?'打开原件 ↗':'打开 CAJ ↗',()=>openPaper(d),'link'));
+   row.append(button('单独查看原文',()=>openPaper(d,n),'link'));
    part.append(row,make('p',(d.sources.join('、')||d.source)+'　·　'+(d.original||d.fileName),'sub'),area);sheets.append(part);
-   if(d.kind!=='PDF'){area.textContent='CAJ 请用对应阅读器打开原件。';return}
+   if(d.kind!=='PDF'){area.textContent='CAJ 请点“单独查看原文”。';return}
    if(d.pages&&n>+d.pages){area.textContent='此版本没有这一页。';return}
    area.textContent='正在读取第 '+n+' 页…';
    try{
@@ -112,7 +107,7 @@ function comparison(d){
   const p=matches.find(x=>x.other===Number(sel.value)),other=docs.get(p.other);
   const meta=['文献 '+other.id,other.status,other.venue||'刊会待核',other.year||'年份待核',(other.pages||'未知')+' 页'].join('　·　');
   const buttons=make('div',undefined,'wrap');
-  buttons.append(button('并排看原文',()=>pairView(d,other,p)),button('打开对照文件 ↗',()=>openPaper(other),'link'));
+  buttons.append(button('并排看原文',()=>pairView(d,other,p)),button('打开对照原文',()=>openPaper(other),'link'));
   if(other.status==='待确认')buttons.append(button('切换到文献 '+other.id,()=>swap(other),'link'));
   const names=make('div',undefined,'versions');
   for(const row of [d,other]){
@@ -369,9 +364,9 @@ function reviewTools(d,form,area,candidate,adopt,lastPage){
    const key=s.field,name=fields[key],src=s.page?'文件第 '+s.page+(s.pageEnd>s.page?'–'+s.pageEnd:'')+' 页':'AI 建议';
    if(!name||!s.value||s.value.length>$(key).maxLength)continue;
    head.append(make('strong',(s.source||name)+' · '+src),links);
-   if(s.page&&d.kind==='PDF')links.append(button('看原页 ↗',()=>openPaper(d,s.page),'link'));
+   if(s.page&&d.kind==='PDF')links.append(button('看原页',()=>openPaper(d,s.page),'link'));
    const isAbstract=key==='abstract';
-   if(isAbstract&&s.pageEnd>s.page&&d.kind==='PDF')links.append(button('看末页 ↗',()=>openPaper(d,s.pageEnd),'link'));
+   if(isAbstract&&s.pageEnd>s.page&&d.kind==='PDF')links.append(button('看末页',()=>openPaper(d,s.pageEnd),'link'));
    const fill=button('',()=>apply(isAbstract?{abstract:s.value,page:String(s.page)}:{[key]:s.value},src+'（'+name+'）',isAbstract?s:null));
    fill.refresh=()=>{
     const equal=$(key).value.trim()===s.value&&(!isAbstract||($('page').value===String(s.page)&&(lastPage()||s.page)===(s.pageEnd||s.page)));
@@ -423,7 +418,7 @@ function reader(){
  const h=make('section',undefined,'heading'),r=make('div',undefined,'row');
  const label=make('div',undefined,'wrap');label.append(badge('文献 '+d.id),tag(d),make('span',d.topic+' · '+(d.pages||'未知')+' 页','sub'));
  r.append(label);
- if(!bin)r.append(button(d.kind==='PDF'?'打开原文 ↗':'打开 CAJ 原文 ↗',()=>openPaper(d)));
+ if(!bin)r.append(button('打开原文',()=>openPaper(d)));
  h.append(r,make('h2',d.zh),make('p',d.title,'sub'));box.append(h);
  if(bin){
   const t=make('div',undefined,'box');

@@ -43,3 +43,32 @@ html{scroll-padding-top:calc(var(--desk-height) + 12px)}
 }
 @media(max-width:340px){#desk-header .desk-link{font-size:12px}}
 @media(max-height:390px){#desk-header{position:static}html{scroll-padding-top:8px}}
+
+/* Page preview stays in the current tab, including when a comparison is open. */
+html.pd-reading{overflow:hidden;scrollbar-gutter:stable}
+dialog.pd-reader{box-sizing:border-box;position:fixed;inset:0;width:min(1220px,96vw);height:95vh;height:95dvh;max-width:none;max-height:none;overflow:hidden;margin:auto;padding:0;border:1px solid var(--pd-line);background:var(--pd-surface);color:var(--pd-ink);border-radius:14px}
+dialog.pd-reader[open]{display:flex;flex-direction:column}
+dialog.pd-reader::backdrop{background:#081828a6}
+.pd-reader-bar,.pd-reader-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pd-reader-bar{padding:12px 16px;border-bottom:1px solid var(--pd-line);justify-content:space-between}
+.pd-reader-bar strong{flex:1;min-width:85px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font:600 15px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif}
+.pd-reader-nav{font-size:14px;margin-right:8px}
+.pd-reader-bar input,.pd-reader-bar button{box-sizing:border-box;color:var(--pd-ink);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;padding:6px 10px;background:var(--pd-surface);border:1px solid var(--pd-edge);border-radius:7px;min-width:0}
+.pd-reader-bar input{width:72px;text-align:center;padding:6px 3px}
+.pd-reader-bar button{cursor:pointer}
+.pd-reader-bar button:hover:enabled{color:var(--pd-accent);background:var(--pd-accentSoft)}
+.pd-reader-bar button:disabled{opacity:.48;cursor:default}
+.pd-reader-bar>button{color:var(--pd-accent);font-weight:600}
+.pd-reader-page{flex:1;overflow:auto;background:var(--pd-inset);padding:14px;min-height:0;overscroll-behavior:contain}
+.pd-reader-page img{display:block;width:min(100%,980px);height:auto;margin:auto;background:white;box-shadow:0 2px 10px #0d2d3b29}
+.pd-reader-page.pd-expanded img{max-width:none;width:max(1430px,140%)}
+.pd-reader-page .pd-reader-text{padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--pd-surface);color:var(--pd-ink);max-width:920px;margin:auto;font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif}
+.pd-reader-page .pd-reader-state{margin:10px 0;text-align:center;color:var(--pd-muted)}
+.pd-reader [hidden]{display:none!important}
+@media(max-width:760px){
+ .pd-reader-bar{padding:8px 10px;gap:6px}
+ .pd-reader-nav{order:3;gap:5px;margin:0;width:100%}
+ .pd-reader-bar button{font-size:13px;padding:5px 7px}
+ .pd-reader-bar input{width:50px;font-size:13px}
+ .pd-reader-page{padding:6px}
+}

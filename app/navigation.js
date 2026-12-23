@@ -45,15 +45,87 @@ const Desk=(()=>{
   if(response.status===403)throw Error('连接已过期，请从托盘重新打开论文库。');
   if(!response.ok){
    const reason=(await response.json()).error;
-   if(payload.op==='open-original'&&response.status===400&&reason==='请检查输入内容。'){
-    throw Object.assign(Error('当前后台还不支持直接打开原文。请先保存修改，右键托盘图标，选择“重新启动 PaperDesk”，再从托盘打开工作台。'),{restartRequired:true})
-   }
-   throw Error(reason||'无法打开，请稍后重试。')
+    throw Error(reason||'无法打开，请稍后重试。')
   }
   return binary?response.blob():response.json()
  }
- function openOriginal(rid){
-  return library({op:'open-original',rid})
+ function openOriginal(rid,page=1,title=''){
+  return preview({rid},page,title||'文献 '+rid)
+ }
+ function preview(source,page=1,title='原文'){
+  const launch=document.activeElement,previous=[window.scrollX,window.scrollY];
+  const dlg=make('dialog','pd-reader',''),bar=make('div','pd-reader-bar','');
+  dlg.setAttribute('aria-label','原文预览');
+  const name=make('strong','',title),nav=make('div','pd-reader-nav','');
+  name.title=title;
+  const stage=make('div','pd-reader-page',''),status=make('p','pd-reader-state','');
+  status.setAttribute('role','status');stage.tabIndex=0;
+  const img=new Image(),words=make('pre','pd-reader-text','');
+  const field=make('input','','');field.type='number';field.min='1';field.setAttribute('aria-label','文件页码');
+  const total=make('span','','');
+  let n=Number(page)||1,count=0,reading=false,textMode=false,data=null,closed=false;
+  function action(text,fn){
+   const b=make('button','',text);b.type='button';b.onclick=fn;return b
+  }
+  const prev=action('上一页',()=>load(n-1)),next=action('下一页',()=>load(n+1));
+  const zoom=action('放大',()=>{
+   const big=stage.classList.toggle('pd-expanded');zoom.textContent=big?'适应宽度':'放大'
+  });
+  const mode=action('查看文字',()=>{textMode=!textMode;paint()});
+  const close=action('关闭',()=>dlg.close());
+  close.autofocus=true;
+  function paint(){
+   const text=!data.image||textMode&&!!data.text.trim();
+   img.hidden=text;words.hidden=!text;
+   mode.hidden=!data.image||!data.text.trim();mode.textContent=text?'查看原页':'查看文字';
+   zoom.hidden=text;
+   status.textContent=data.image?'':'此页仅支持文字预览，排版和字符可能有误。';
+   status.hidden=!!data.image;
+   stage.scrollTo(0,0)
+  }
+  function controls(){
+   field.value=n;field.disabled=reading||!count;field.max=count;
+   total.textContent=count?'/ '+count+' 页':'';
+   prev.disabled=reading||n<=1;next.disabled=reading||n>=count
+  }
+  async function load(number){
+   if(reading||closed||!Number.isInteger(number)||number<1||count&&number>count){controls();return}
+   reading=true;controls();stage.setAttribute('aria-busy','true');
+   status.hidden=false;status.textContent='正在读取第 '+number+' 页…';
+   try{
+    const value=await library({...source,op:'open-original',page:number});
+    if(closed)return;
+    if(!value.pages||value.page!==number)throw Error('后台版本已变化，请重启 PaperDesk 后重新打开工作台。');
+    data=value;n=value.page;count=value.pages;
+    if(value.image)img.src='data:image/png;base64,'+value.image;
+    else img.removeAttribute('src');
+    img.alt=title+' · 文件第 '+n+' 页';
+    words.textContent=value.text;paint()
+   }catch(e){status.textContent=e.message||'无法读取原文。'}
+   finally{reading=false;controls();stage.removeAttribute('aria-busy')}
+  }
+  field.onchange=()=>load(Number(field.value));
+  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();field.blur()}};
+  dlg.onkeydown=e=>{
+   if(e.target===field||e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();load(n+(e.key==='ArrowLeft'?-1:1))
+   }
+  };
+  dlg.onclose=()=>{
+   closed=true;img.removeAttribute('src');data=null;dlg.remove();
+   document.documentElement.classList.remove('pd-reading');
+   if(launch?.isConnected)launch.focus({preventScroll:true});
+   window.scrollTo(...previous)
+  };
+  img.hidden=words.hidden=zoom.hidden=mode.hidden=true;
+  nav.append(prev,field,total,next,zoom,mode);bar.append(name,nav,close);
+  stage.append(status,img,words);dlg.append(bar,stage);
+  document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
+  if(file){
+   controls();status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return
+  }
+  return load(n)
  }
  function folder(key){
   if(file)return;
@@ -76,5 +148,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,initial,ticket,file,url,library,openOriginal,folder,nav}
+ return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,folder,nav}
 })();

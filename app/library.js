@@ -9,11 +9,8 @@ function internal(label,key,hash=''){
  const a=make('a',label);a.href=Desk.url(key)+hash;return a
 }
 function original(label,r,n){
- if(Desk.file)return link(label,r.path.split('/').map(encodeURIComponent).join('/')+(n?'#page='+n:''));
- if(n&&r.status==='已归档')return internal(label,'writing','#notes&rid='+r.id+'&n='+n);
- if(n&&r.kind==='PDF')return fileButton(label,()=>localPdf({op:'original',rid:r.id},n),'original-link');
- const btn=fileButton(label,()=>Desk.openOriginal(r.id),'original-link');
- btn.title='用 Windows 默认阅读器打开本地原件';
+ const btn=fileButton(label.replace(/ ↗/g,''),()=>Desk.openOriginal(r.id,n||1,r.zh||r.title),'original-link');
+ btn.title='在当前页面查看本地原文';
  return btn
 }
 function loadChunk(group){
@@ -77,9 +74,8 @@ function fileButton(label,fn,cls=''){
  };
  return button
 }
-async function localPdf(payload,page){
- const content=await Desk.library(payload,true),url=URL.createObjectURL(content);
- link('查看 PDF',url+(page?'#page='+page:'')).click();setTimeout(()=>URL.revokeObjectURL(url),180000)
+function localPdf({op,...source},page=1,title=''){
+ return Desk.preview({...source,source:op},page,title||source.name||'补充材料')
 }
 function confirmFile(title,lines,label,task,danger=false){
  const dlg=make('dialog',undefined,'file-dialog'),bar=make('div',undefined,'controls');
@@ -237,8 +233,7 @@ function draw(){
    const group=make('div','','evidence');
    if(!sample&&r.status==='已归档')for(const [i,s] of (r.supplements||[]).entries()){
     const label='补充材料'+(r.supplements.length>1?' '+(i+1):'')+' · '+s.pages+' 页 ↗';
-    const openSupplement=Desk.file?link(label,s.path.split('/').map(encodeURIComponent).join('/')):
-      fileButton(label,()=>localPdf({op:'supplement-open',rid:r.id,digest:s.digest}),'original-link');
+    const openSupplement=fileButton(label.replace(' ↗',''),()=>localPdf({op:'supplement-open',rid:r.id,digest:s.digest},1,s.name),'original-link');
     openSupplement.title=s.name;group.append(openSupplement);d.append(make('p','补充材料　'+s.path))
    }
    if(r.abstract){

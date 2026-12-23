@@ -245,7 +245,7 @@ $('number').onchange=run(()=>turn(Number($('number').value)));
 $('number').onkeydown=e=>{if(e.key==='Enter')$('number').blur()};
 click('zoom',()=>{const big=$('canvas').classList.toggle('large');val('zoom',big?'适合宽度':'放大')});
 click('textMode',()=>{asText=!asText;return renderPage()});
-click('openOriginal',()=>Desk.openOriginal(paper.id));
+click('openOriginal',()=>Desk.openOriginal(paper.id,page,paper.zh||paper.title));
 function selectedText(){
  const s=getSelection();
  if(!s.rangeCount||!$('pageText').contains(s.anchorNode)||!$('pageText').contains(s.focusNode)||!s.toString().trim())throw Error('请在左侧原文中选中一段文字。');
