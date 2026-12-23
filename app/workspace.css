@@ -16,6 +16,20 @@ main{width:min(1490px,95%);margin:0 auto 44px;overflow-wrap:anywhere}
 .actions{gap:6px}.toolbar{margin-bottom:16px;gap:10px}
 .toolbar label{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--soft);white-space:nowrap;min-width:0}
 #projects{width:clamp(220px,35vw,580px);color:var(--ink);font-weight:600}
+#vaultPanel{margin-bottom:16px}
+#vaultPanel article{border:1px solid var(--line);border-left:3px solid var(--teal);border-radius:10px;background:var(--pd-surface);padding:13px 17px;margin-top:10px}
+#vaultPanel b,.vault-files summary{color:var(--teal)}
+.vault-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:16px;margin:10px 0}
+.vault-grid h3{font-size:13px;color:var(--soft);font-weight:500;margin-bottom:3px}
+.vault-grid p,.vault-files p{color:var(--ink);font-size:14px;white-space:pre-wrap;max-height:10em;overflow:auto}
+.vault-files{margin-top:10px;font-size:13px}.vault-files summary{cursor:pointer;width:fit-content}
+.vault-files code{min-width:0;flex:1;overflow-wrap:anywhere}
+.vault-config{padding:13px 15px;border-radius:10px;background:var(--mint)}
+.vault-config p{margin:6px 0;color:var(--ink)}
+.vault-choice{padding:13px 0;border-bottom:1px solid var(--line)}
+.vault-choice p{margin:4px 0;overflow-wrap:anywhere}.vault-choice .actions{margin-top:6px}
+#dialogBody>.vault-error{color:var(--pd-error)}#dialogBody>h3{margin-top:18px;color:var(--teal)}
+@media(max-width:760px){.vault-grid{grid-template-columns:1fr;gap:8px}#vaultPanel article{padding:12px}.vault-config{padding:10px}}
 #papers{flex:1 1 45%}#findPaper{flex:0 1 275px}
 .box{background:var(--pd-surface);border:1px solid var(--line);border-radius:12px;min-width:0;padding:18px}
 #projectForm{margin:16px auto;max-width:685px;padding:28px}

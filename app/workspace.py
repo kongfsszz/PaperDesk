@@ -44,6 +44,11 @@ def database(state):
               CREATE TABLE IF NOT EXISTS projects(
                 id INTEGER PRIMARY KEY, title TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 archived INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL);
+              CREATE TABLE IF NOT EXISTS vault_config(
+                id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL);
+              CREATE TABLE IF NOT EXISTS vault_links(
+                source TEXT PRIMARY KEY, project INTEGER REFERENCES projects(id),
+                data TEXT, hidden INTEGER NOT NULL DEFAULT 0);
               CREATE TABLE IF NOT EXISTS entries(
                 id INTEGER PRIMARY KEY, project INTEGER REFERENCES projects(id), rid INTEGER,
                 digest TEXT, page INTEGER NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL,
@@ -242,6 +247,9 @@ def edit_entry(db,state,d,op):
 
 def dispatch(state,d):
     op=d.get('op')
+    if isinstance(op,str) and op.startswith('vault-'):
+        from chatvault_link import dispatch as vault_dispatch
+        return vault_dispatch(state,d)
     if op=='review-model':
         from research import route_info
         info=route_info(state)

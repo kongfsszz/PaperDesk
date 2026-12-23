@@ -396,6 +396,143 @@ async function exportText(){
  a.href=url;a.download=name.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)+'.md';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000)
 }
 click('export',exportText);click('exportNotes',exportText);
+// ChatVault progress is read-only and stays outside the editor and AI requests.
+let vaultData=null,vaultSeq=0,vaultBusy=false;
+function projectOptions(){
+ setOptions($('projects'),catalog.projects.map(x=>[x.id,(x.archived?'[已归档] ':'')+x.title]),project.id)
+}
+function vaultPath(row,source){
+ const loc=el('details',undefined,'vault-files');
+ loc.append(el('summary','目录和关联文件'));
+ if(source.root){
+  const r=el('div',undefined,'row');
+  const copy=button('复制目录',async()=>{
+   try{await navigator.clipboard.writeText(source.root);copy.textContent='已复制'}
+   catch{copy.textContent='请选中目录复制'}
+  },'plain');
+  r.append(el('code',source.root),copy);loc.append(r)
+ }
+ loc.append(el('p',source.files||'项目还没有记录关联文件。'));
+ row.append(loc)
+}
+function paintVault(data){
+ vaultData=data;
+ const n=data.candidates.length,active=data.enabled&&!data.problem;
+ val('vaultButton',!data.enabled?'连接 ChatVault':data.problem?'ChatVault · 暂停':n?'ChatVault · '+n+' 待选':'ChatVault · 已连接');
+ const rows=data.sources.filter(s=>s.project===project?.id),panel=$('vaultPanel');
+ const existing=panel.querySelector('details[open]')?.closest('article')?.dataset.key;
+ panel.replaceChildren();panel.hidden=!rows.length;
+ for(const s of rows){
+  const block=el('article'),heading=el('div',undefined,'row'),info=el('div',undefined,'actions');
+  block.dataset.key=s.key;
+  info.append(el('b','Codex 写作进度'),el('span',s.title,'muted'));
+  heading.append(info,el('span',(s.frozen||!active?'上次记录':'ChatVault')+' · '+date(s.stamp)+' · v'+s.version,'muted'));
+  const cols=el('div',undefined,'vault-grid');
+  for(const [title,value] of [['最近完成',s.progress],['下一步',s.next]]){
+   const cell=el('div');cell.append(el('h3',title),el('p',value||'暂无记录'));cols.append(cell)
+  }
+  block.append(heading,cols);vaultPath(block,s);
+  if(s.key===existing)block.querySelector('details').open=true;
+  panel.append(block)
+ }
+}
+function refreshProjects(data){
+ const list=data.projects;
+ const signature=ps=>JSON.stringify(ps.map(x=>[x.id,x.title,x.archived]));
+ if(signature(list)!==signature(catalog.projects)){
+  const old=new Map(catalog.projects.map(x=>[x.id,x]));
+  catalog.projects=list.map(x=>({...old.get(x.id),...x}));
+  if(project)projectOptions()
+ }
+}
+async function vaultChange(action){
+ if(vaultBusy)return;
+ vaultBusy=true;vaultSeq++;
+ const host=$('dialogBody');
+ try{
+  const data=await api(action);
+  if(mode!=='write')return;
+  refreshProjects(data);paintVault(data);
+  if(!$('dialog').open||!host.querySelector('.vault-config'))return;
+  const first=!project&&!$('projectName').value.trim()&&data.projects.find(p=>!p.archived);
+  if(data.selected||first){
+   $('dialog').close();
+   await openView('write',{project:data.selected||first.id});
+  }else vaultManager(action.op==='vault-sync')
+ }catch(e){
+  if($('dialog').open&&host.querySelector('.vault-config')){
+   const error=el('p',e.message,'vault-error');error.setAttribute('role','alert');host.prepend(error)
+  }else throw e
+ }finally{vaultBusy=false}
+}
+function vaultManager(refreshed=false){
+ const d=vaultData;
+ if(!d)return;
+ const host=dialog('ChatVault 联动'),config=el('div',undefined,'vault-config'),bar=el('div',undefined,'row');
+ const active=d.enabled&&!d.problem;
+ bar.append(el('h3',!d.enabled?'自动记录已关闭':d.problem||'每分钟同步一次'),button(d.enabled?'暂停联动':'开启联动',
+  ()=>vaultChange({op:'vault-toggle',enabled:!d.enabled}),d.enabled?'':'primary'));
+ config.append(bar,el('p','只读取本机 ChatVault 已保存的项目进度、下一步、目录和关联文件。明确的论文自动建稿，存疑的由你选择。不会读取聊天记录、覆盖手写片段或调用 AI。'));
+ host.append(config);
+ if(d.enabled)config.append(button('立即同步',()=>vaultChange({op:'vault-sync'}),'plain'));
+ if(active&&refreshed){
+  const status=el('span','已同步 · '+new Date().toLocaleTimeString('zh-CN'),'muted');
+  status.setAttribute('role','status');config.append(status)
+ }
+ if(!active)host.append(el('p','已保存的稿件和进度会保留。请确认 ChatVault 已开启自动交接，且对应项目为自动模式。'));
+ function card(src,parent){
+  const box=el('section',undefined,'vault-choice');
+  box.append(el('h3',src.title),el('p',src.root||'未记录目录'));parent.append(box);return box
+ }
+ if(active){
+  host.append(el('h3','待选稿件 · '+d.candidates.length));
+  if(!d.candidates.length)host.append(el('p','没有需要核对的项目。'));
+  for(const c of d.candidates){
+   const box=card(c,host),sel=el('select'),bar=el('div',undefined,'actions');
+   sel.setAttribute('aria-label',c.title+' 的关联方式');
+   setOptions(sel,[['','选择关联方式'],['new','单独新建稿件'],...d.projects.filter(p=>!p.archived).map(p=>[p.id,'关联到「'+p.title+'」'])]);
+   const link=button('确认关联',()=>vaultChange({op:'vault-link',key:c.key,project:sel.value==='new'?null:+sel.value}),'primary');
+   link.disabled=true;sel.onchange=()=>{link.disabled=!sel.value};
+   bar.append(link,button('忽略',()=>vaultChange({op:'vault-ignore',key:c.key}),'plain'));
+   box.append(el('p',c.reason),sel,bar)
+  }
+ }
+ if(d.sources.length)host.append(el('h3','已关联 · '+d.sources.length));
+ for(const s of d.sources){
+  const box=card(s,host),bar=el('div',undefined,'actions'),p=d.projects.find(p=>p.id===s.project);
+  bar.append(button('查看稿件',async()=>{$('dialog').close();await openView('write',{project:s.project})},'plain'),
+   button('解除关联',()=>vaultChange({op:'vault-unlink',key:s.key,project:s.project}),'plain'));
+  box.append(el('p',(s.frozen?'保留上次进度':'同步至')+' · '+p.title),bar)
+ }
+ if(d.sources.length)host.append(el('p','解除关联将移除同步的进度，保留稿件、手写片段和参考证据。'));
+ if(active&&d.ignored.length){
+  const group=el('details',undefined,'vault-files');group.append(el('summary','已忽略 · '+d.ignored.length));
+  for(const c of d.ignored)card(c,group).append(button('恢复到候选',()=>vaultChange({op:'vault-restore',key:c.key}),'plain'));
+  host.append(group)
+ }
+}
+click('vaultButton',async()=>{
+ await flush();
+ if(!vaultData){
+  const data=await api({op:'vault-sync'});refreshProjects(data);paintVault(data)
+ }
+ vaultManager()
+});
+async function refreshVault(){
+ if(document.hidden||mode!=='write'||!vaultData?.enabled||vaultBusy||pending||$('dialog').open||
+    !$('projectForm').hidden||document.activeElement===$('projects'))return;
+ const id=++vaultSeq;
+ try{
+  const data=await api({op:'vault-sync'});
+  if(id!==vaultSeq||mode!=='write'||$('dialog').open||!$('projectForm').hidden)return;
+  if(JSON.stringify(data)!==JSON.stringify(vaultData)){
+   refreshProjects(data);paintVault(data)
+  }
+ }catch{val('vaultButton','ChatVault · 重试');vaultData=null}
+}
+setInterval(refreshVault,60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshVault()});
+
 async function openView(view,params={},restore=false){
  await flush();
  const seq=++loadId;
@@ -412,15 +549,21 @@ async function openView(view,params={},restore=false){
   $('layout').classList.toggle('reading',mode==='notes');
   document.title=({notes:'阅读笔记',write:'论文写作'})[mode]+' · 科研工作台';
   window.scrollTo(0,0);
+  vaultSeq++;
+  show('vaultPanel',false);
+  const vault=view==='write'?await api({op:'vault-sync'}).catch(()=>null):null;
+  if(seq!==loadId)return;
   const data=await api({op:'catalog'});if(seq!==loadId)return;
   catalog=data;
   if(mode==='write'){
    const id=+params.project||Number(sessionStorage.getItem('deskProject'));
    project=catalog.projects.find(x=>x.id===id)||catalog.projects[0];
    show('projectRow',!!project);show('newProject',!!project);
+   vaultData=vault;
+   if(vault)paintVault(vault);else val('vaultButton','ChatVault · 重试');
    if(!project){form();route(restore);return}
    sessionStorage.setItem('deskProject',project.id);
-   setOptions($('projects'),catalog.projects.map(x=>[x.id,(x.archived?'[已归档] ':'')+x.title]),project.id);
+   projectOptions();
    val('archive',project.archived?'恢复为进行中':'归档稿件');
    $('body').placeholder='写下一个想法，或粘贴需要查证的论文段落…'
   }else{

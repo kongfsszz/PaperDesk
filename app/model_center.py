@@ -215,6 +215,8 @@ def start(notice=None):
     tmp.write_text("window.paperdeskEntrance="+json.dumps(srv.nonce)+";\n", encoding="utf-8")
     os.replace(tmp,target)
     threading.Thread(target=srv.serve_forever,daemon=True).start()
+    from chatvault_link import start as start_vault
+    start_vault(srv.folder)
     return srv
 
 

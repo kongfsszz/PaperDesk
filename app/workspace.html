@@ -13,10 +13,11 @@
 <div id="error" role="alert" hidden></div>
 <div id="loading" role="status">正在读取本机资料…</div>
 <section id="write" hidden>
-<div class="heading"><h1>论文写作</h1><div class="actions"><button id="newProject" class="primary">＋ 新建稿件</button></div></div>
+<div class="heading"><h1>论文写作</h1><div class="actions"><button id="vaultButton" type="button">ChatVault 联动</button><button id="newProject" class="primary">＋ 新建稿件</button></div></div>
 <div id="projectRow" class="toolbar" hidden>
 <label>当前稿件 <select id="projects"></select></label><button id="rename">改名</button><button id="archive">归档稿件</button><button id="openRefs" class="primary">参考文献管理</button><button id="export">导出 Markdown</button>
 </div>
+<section id="vaultPanel" aria-label="Codex 写作进度" hidden></section>
 <form id="projectForm" class="box" hidden>
 <h2 id="formTitle">新建稿件</h2><p>每篇稿件有独立的灵感、句子、段落和参考证据。</p>
 <div class="actions"><input id="projectName" type="text" maxlength="100" placeholder="输入稿件名称或暂定题目" aria-label="稿件名称" required>
