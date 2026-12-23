@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
                     jobs.submit_batch(data)
                     return self.answer(200,jobs.snapshot())
                 if op == 'assist-stop':
-                    jobs.stop_batch(data.get('batch'))
+                    jobs.stop_batch(data.get('batch'),include_active=data.get('includeActive') is True)
                     return self.answer(200,jobs.snapshot())
                 if op == 'assist-status':
                     return self.answer(200,jobs.snapshot(data.get('version'),data.get('compact') is True))

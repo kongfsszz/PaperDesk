@@ -1,7 +1,7 @@
 """Traceable claim checks. Only the explicit review action invokes the configured Q&A model."""
 import json
 import re
-from providers import Store, Problem, invoke, task_profile
+from providers import Store, Problem, invoke
 from research_index import connect, compact, norm
 import retrieval as kb
 
@@ -94,7 +94,7 @@ def review(state,data):
     if not isinstance(text,str) or len(text)>20000:raise Problem('请缩短段落再试。')
     store=Store(state)
     if data.get('revision')!=store.rev:raise Problem('模型设置已变更，请重新核对。')
-    profile,key=store.credentials(task_profile(store.providers,store.routes['ask']))
+    profile,key=store.credentials(store.profile('ask'))
     refresh(state)
     result=match(state,text)
     rows=result['claims']

@@ -40,8 +40,8 @@ const Desk=(()=>{
  function listen(fn){
   window.addEventListener('popstate',()=>fn(new URLSearchParams(location.hash.slice(1))))
  }
- async function library(payload,binary=false){
-  const response=await fetch('/api/library',{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload)});
+ async function library(payload,binary=false,signal){
+  const response=await fetch('/api/library',{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':ticket},body:JSON.stringify(payload),signal});
   if(response.status===403)throw Error('连接已过期，请从托盘重新打开论文库。');
   if(!response.ok){
    const reason=(await response.json()).error;
@@ -59,72 +59,174 @@ const Desk=(()=>{
   const name=make('strong','',title),nav=make('div','pd-reader-nav','');
   name.title=title;
   const stage=make('div','pd-reader-page',''),status=make('p','pd-reader-state','');
-  status.setAttribute('role','status');stage.tabIndex=0;
-  const img=new Image(),words=make('pre','pd-reader-text','');
+  status.setAttribute('role','status');stage.tabIndex=0;stage.setAttribute('aria-label','原文 · 上下滚动连续阅读');
   const field=make('input','','');field.type='number';field.min='1';field.setAttribute('aria-label','文件页码');
-  const total=make('span','','');
-  let n=Number(page)||1,count=0,reading=false,textMode=false,data=null,closed=false;
+  const total=make('span','',''),controller=new AbortController();
+  const sheets=[],loaded=new Map();
+  let n=Number(page)||1,count=0,reading=false,textMode=false,closed=false,frame=0;
   function action(text,fn){
    const b=make('button','',text);b.type='button';b.onclick=fn;return b
   }
-  const prev=action('上一页',()=>load(n-1)),next=action('下一页',()=>load(n+1));
-  const zoom=action('放大',()=>{
-   const big=stage.classList.toggle('pd-expanded');zoom.textContent=big?'适应宽度':'放大'
-  });
-  const mode=action('查看文字',()=>{textMode=!textMode;paint()});
+  const prev=action('上一页',()=>jump(n-1)),next=action('下一页',()=>jump(n+1));
+  const zoom=action('放大',()=>preserve(()=>{
+   const big=stage.classList.toggle('pd-expanded');zoom.textContent=big?'适应宽度':'放大';
+   if(!big)stage.scrollLeft=0
+  }));
+  const mode=action('查看文字',()=>preserve(()=>{
+   textMode=!textMode;stage.classList.toggle('pd-words',textMode);
+   stage.scrollLeft=0;
+   for(const [i,data] of loaded)paint(i,data)
+  }));
   const close=action('关闭',()=>dlg.close());
   close.autofocus=true;
-  function paint(){
-   const text=!data.image||textMode&&!!data.text.trim();
-   img.hidden=text;words.hidden=!text;
-   mode.hidden=!data.image||!data.text.trim();mode.textContent=text?'查看原页':'查看文字';
-   zoom.hidden=text;
-   status.textContent=data.image?'':'此页仅支持文字预览，排版和字符可能有误。';
-   status.hidden=!!data.image;
-   stage.scrollTo(0,0)
-  }
   function controls(){
-   field.value=n;field.disabled=reading||!count;field.max=count;
+   if(document.activeElement!==field)field.value=n;
+   field.disabled=!count;field.max=count;
    total.textContent=count?'/ '+count+' 页':'';
-   prev.disabled=reading||n<=1;next.disabled=reading||n>=count
+   prev.disabled=!count||n<=1;next.disabled=n>=count;
+   const data=loaded.get(n);
+   mode.hidden=!textMode&&(!data?.image||!data?.text.trim());
+   mode.textContent=textMode?'查看原页':'查看文字';
+   zoom.hidden=textMode||!data?.image
+  }
+  function jump(number){
+   if(!Number.isInteger(number)||number<1||number>count){field.value=n;return}
+   n=number;field.value=n;
+   stage.scrollTop=sheets[n].offsetTop-sheets[1].offsetTop;
+   controls();schedule()
+  }
+  // Keep the same place within the visible page while its neighbours change height.
+  function preserve(change){
+   const anchor=sheets[n],top=anchor.offsetTop,height=anchor.offsetHeight;
+   const offset=stage.scrollTop-top;
+   change();
+   stage.scrollTop=anchor.offsetTop+(offset<=0?offset:offset*anchor.offsetHeight/height);
+   controls();schedule()
+  }
+  function paint(i,data){
+   const sheet=sheets[i];
+   sheet.replaceChildren();
+   if(data.error){
+    sheet.append(make('p','pd-reader-state',data.error),action('重新加载',()=>{
+     loaded.delete(i);sheet.replaceChildren();schedule()
+    }));
+    return
+   }
+   if(!data.image||textMode){
+    const words=make('pre','pd-reader-text',data.text||'此页没有可提取的文字，请切换至原页。');
+    if(!data.image)sheet.append(make('p','pd-reader-state','此页仅支持文字预览，排版和字符可能有误。'));
+    sheet.append(words)
+   }else sheet.append(data.image)
+  }
+  // Empty sheets retain their size so the native scrollbar can span the entire document.
+  function pageAt(y){
+   let lo=1,hi=count;
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(sheets[mid].offsetTop<=y)lo=mid;else hi=mid-1
+   }
+   return lo
+  }
+  function schedule(){
+   if(!closed&&count&&!frame)frame=requestAnimationFrame(update)
+  }
+  function update(){
+   frame=0;
+   if(closed)return;
+   const y=stage.scrollTop,h=stage.clientHeight,first=pageAt(y),last=pageAt(y+h-1);
+   const current=y<=1?1:y+h>=stage.scrollHeight-1?count:pageAt(y+h*.48);
+   if(current!==n){n=current;controls()}
+   for(const [i,data] of loaded){
+    if(i>=first-1&&i<=last+1)continue;
+    const sheet=sheets[i];
+    if(sheet.querySelector('pre'))sheet.style.setProperty('--text-height',sheet.offsetHeight+'px');
+    if(data.image)data.image.removeAttribute('src');
+    sheet.replaceChildren();loaded.delete(i)
+   }
+   if(reading)return;
+   // Prefer what is visible, then warm just one page in each direction.
+   const order=[n];
+   for(let i=first;i<=last;i++)order.push(i);
+   order.push(last+1,first-1);
+   const needed=order.find(i=>i>=1&&i<=count&&!loaded.has(i));
+   if(needed)load(needed)
+  }
+  function prepare(data){
+   count=data.pages;
+   const fragment=document.createDocumentFragment();
+   if(data.image)stage.style.setProperty('--sheet-ratio',data.image.naturalWidth+'/'+data.image.naturalHeight);
+   for(let i=1;i<=count;i++){
+    const sheet=make('div','pd-reader-sheet','');
+    if(!data.image)sheet.classList.add('pd-text-only');
+    sheet.dataset.page=i;sheet.setAttribute('role','group');sheet.setAttribute('aria-label','文件第 '+i+' 页');
+    fragment.append(sheet);sheets[i]=sheet
+   }
+   stage.replaceChildren(fragment)
   }
   async function load(number){
-   if(reading||closed||!Number.isInteger(number)||number<1||count&&number>count){controls();return}
-   reading=true;controls();stage.setAttribute('aria-busy','true');
-   status.hidden=false;status.textContent='正在读取第 '+number+' 页…';
+   reading=true;
    try{
-    const value=await library({...source,op:'open-original',page:number});
+    const value=await library({...source,op:'open-original',page:number},false,controller.signal);
     if(closed)return;
-    if(!value.pages||value.page!==number)throw Error('后台版本已变化，请重启 PaperDesk 后重新打开工作台。');
-    data=value;n=value.page;count=value.pages;
-    if(value.image)img.src='data:image/png;base64,'+value.image;
-    else img.removeAttribute('src');
-    img.alt=title+' · 文件第 '+n+' 页';
-    words.textContent=value.text;paint()
-   }catch(e){status.textContent=e.message||'无法读取原文。'}
-   finally{reading=false;controls();stage.removeAttribute('aria-busy')}
+    if(!Number.isInteger(value.pages)||value.pages<number||value.page!==number||count&&value.pages!==count)
+     throw Error('原文页数已变化，请关闭预览后重新打开。');
+    const img=value.image?new Image():null;
+    if(img){
+     img.alt=title+' · 文件第 '+number+' 页';
+     img.src='data:image/png;base64,'+value.image;
+     await img.decode();
+     if(closed)return
+    }
+    const data={image:img,text:value.text||'',pages:value.pages};
+    const initial=!count;
+    if(initial)prepare(data);
+    loaded.set(number,data);
+    preserve(()=>{
+     const sheet=sheets[number];
+     if(img)sheet.style.setProperty('--sheet-ratio',img.naturalWidth+'/'+img.naturalHeight);
+     sheet.classList.toggle('pd-text-only',!img);
+     paint(number,data)
+    });
+    if(initial)jump(number)
+   }catch(e){
+    if(closed)return;
+    const error=e.message||'无法读取原文。';
+    if(!count){
+     status.textContent=error;
+     stage.append(action('重新加载',()=>{stage.replaceChildren(status);status.textContent='正在读取…';load(number)}))
+    }else{
+     loaded.set(number,{error});
+     preserve(()=>paint(number,{error}))
+    }
+   }finally{reading=false;schedule()}
   }
-  field.onchange=()=>load(Number(field.value));
-  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();field.blur()}};
+  field.onchange=()=>jump(Number(field.value));
+  field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();stage.focus({preventScroll:true})}};
+  field.onblur=()=>{field.value=n};
   dlg.onkeydown=e=>{
-   if(e.target===field||e.ctrlKey||e.altKey||e.metaKey)return;
+   if(e.target===field||e.ctrlKey||e.altKey||e.metaKey||!count)return;
    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-    e.preventDefault();load(n+(e.key==='ArrowLeft'?-1:1))
+    e.preventDefault();jump(n+(e.key==='ArrowLeft'?-1:1))
+   }else if(['ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.key)){
+    e.preventDefault();
+    stage.scrollBy(0,(e.key.endsWith('Up')?-1:1)*(e.key.startsWith('Page')?stage.clientHeight*.9:72))
    }
   };
+  const resize=new ResizeObserver(schedule);
   dlg.onclose=()=>{
-   closed=true;img.removeAttribute('src');data=null;dlg.remove();
+   closed=true;controller.abort();cancelAnimationFrame(frame);resize.disconnect();
+   for(const data of loaded.values())data.image?.removeAttribute('src');
+   loaded.clear();dlg.remove();
    document.documentElement.classList.remove('pd-reading');
    if(launch?.isConnected)launch.focus({preventScroll:true});
    window.scrollTo(...previous)
   };
-  img.hidden=words.hidden=zoom.hidden=mode.hidden=true;
-  nav.append(prev,field,total,next,zoom,mode);bar.append(name,nav,close);
-  stage.append(status,img,words);dlg.append(bar,stage);
+  controls();nav.append(prev,field,total,next,zoom,mode);bar.append(name,nav,close);
+  stage.append(status);dlg.append(bar,stage);
   document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
-  if(file){
-   controls();status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return
-  }
+  if(file){status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return}
+  stage.addEventListener('scroll',schedule,{passive:true});resize.observe(stage);
+  status.textContent='正在读取第 '+n+' 页…';
   return load(n)
  }
  function folder(key){

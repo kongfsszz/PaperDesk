@@ -7,7 +7,7 @@ import os
 import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from providers import Store, Problem, task_profile, invoke
+from providers import Store, Problem, invoke
 from source_probe import STATE,norm
 
 from topic_rules import TOPICS, UNKNOWN, catalog, local, topic_name
@@ -29,7 +29,7 @@ def analysis_text(row):
 
 def cache_id(row,routes,store):
     config=[{k:p[k] for k in ('id','model','protocol','effort','base')} for p in
-            [task_profile(store.providers,pid) for pid in routes.values()]]
+            [store.profile(task,pid) for task,pid in routes.items()]]
     value=json.dumps([analysis_text(row),config,'lit-v3',store.archive['rules']],ensure_ascii=False)
     return hashlib.sha256(value.encode()).hexdigest()
 
@@ -54,13 +54,13 @@ def parse(text):
     return {int(o['i']):o for o in arr if isinstance(o,dict) and str(o.get('i','')).isdigit()}
 
 def run_batch(store,routes,rows):
-    same=routes['classify']==routes['read']
+    profiles={task:store.profile(task,pid) for task,pid in routes.items()}
+    same=profiles['classify']==profiles['read']
     data=[dict(i=i,**analysis_text(r)) for i,r in enumerate(rows)]
     result=[{} for _ in rows]
     models=[]
     for part in (['both'] if same else ['classify','read']):
-        pid=routes['classify' if part!='read' else 'read']
-        profile,key=store.credentials(task_profile(store.providers,pid))
+        profile,key=store.credentials(profiles['read' if part=='read' else 'classify'])
         output=invoke(profile,key,prompt(data,part,getattr(store,'topics',TOPICS)))
         table=parse(output['reply'])
         models.append(profile['name']+' / '+output['model'])

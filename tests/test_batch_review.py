@@ -95,6 +95,52 @@ class BatchTest(unittest.TestCase):
             self.finish()
             self.assertEqual(self.calls,[1,3,2])
 
+    def test_stop_active_preserves_completed_and_discards_late_reply(self):
+        items=self.items()
+        def worker(state, query, progress):
+            if query['id']==1:
+                self.calls.append(1)
+                return dict(reason='Finished')
+            return self.worker(state, query, progress)
+        with patch('review_assist.inspect_pending', side_effect=worker):
+            try:
+                self.submit(items[:2])
+                self.assertTrue(self.started.wait(3))
+                self.queue.submit(dict(id=3,rev=items[2][1],mode='ai',type='published',revision=0,
+                                       confirm=True,title='Reading',doi=''))
+                number=self.queue.snapshot()['batch']['number']
+                self.queue.stop_batch(number,include_active=True)
+                self.assertTrue(self.queue.batch_cancel.is_set())
+                self.assertEqual(self.queue.snapshot()['batch']['stopped'],1)
+                self.assertEqual([j['id'] for j in self.queue.snapshot()['jobs']],[1,3])
+            finally:
+                self.finish()
+            self.assertEqual(self.queue.snapshot()['batch']['finished'],1)
+            self.assertEqual(self.queue.snapshot()['jobs'][0]['result']['reason'],'Finished')
+            self.submit(items)
+            self.finish()
+            self.assertFalse(self.queue.batch_cancel.is_set())
+            self.assertEqual(self.calls,[1,2,3,2])
+
+    def test_codex_interrupt_only_targets_this_turn(self):
+        from codex_link import LocalCodex
+        from unittest.mock import Mock
+        client=LocalCodex()
+        client.tmp=Mock()
+        client.account=Mock()
+        cancel=threading.Event()
+        def reply(name, args, timeout):
+            if name=='thread/start':return {'thread':{'id':'example-thread'}}
+            if name=='turn/start':
+                cancel.set()
+                return {'turn':{'id':'example-turn'}}
+            return {}
+        client.call=Mock(side_effect=reply)
+        with self.assertRaises(Problem):
+            client.ask('text',cancel=cancel)
+        client.call.assert_called_with('turn/interrupt',
+                                       {'threadId':'example-thread','turnId':'example-turn'},3)
+
     def test_excludes_changed_private_and_nonpending(self):
         with closing(sqlite3.connect(self.state/'目录.sqlite3')) as db, db:
             row = json.loads(db.execute("SELECT info FROM records WHERE id=1").fetchone()[0])

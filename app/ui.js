@@ -2,9 +2,9 @@
 const $=id=>document.getElementById(id),elem=(tag,text,cls)=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n};
 const fragment=Desk.initial,session=Desk.ticket;
 const labels={codex:'CX',openai:'AI',deepseek:'D',gemini:'G',qwen:'Q',anthropic:'A',ollama:'O'};
-const tasks={classify:['研究方向与中文题名','按研究问题归类，生成题名和关键词。'],read:['摘要与深读','归档时生成摘要概述，研究工作台按需深读。'],ask:['自由提问','用于提问和跨论文归纳。']};
+const tasks={classify:['研究方向与中文题名','按研究问题归类，生成题名和关键词。'],read:['摘要与深读','归档时生成摘要概述，研究工作台按需深读。'],ask:['提问与 AI 核对','用于逐篇和批量审核、跨论文提问与论述核查。']};
 const pages={connect:['模型服务','管理本机 Codex 登录与外部 API 连接。'],tasks:['自动归档','选择新论文的处理方式、分类规则和桌面提醒。'],run:['试用模型','只发送下方确认的文字。不会读取或上传 PDF 文件。']};
-const efforts={minimal:'极低',low:'低',medium:'中',high:'高',xhigh:'很高',max:'最大',ultra:'超高'};
+const efforts={none:'关闭推理',minimal:'极低',low:'低',medium:'中',high:'高',xhigh:'很高',max:'极高',ultra:'最高'};
 let state, selected, page='', catalog=[], check=null, changed=false, routeDirty=false,busy=false, loading=false;
 const byId=id=>state.providers.find(p=>p.id===id);
 const current=()=>byId(selected)||{id:'new',name:'自定义服务商',base:'',model:'',protocol:'chat'};
@@ -73,14 +73,33 @@ function providers(){
 function tag(text,cls=''){
  $('providerState').textContent=text;$('providerState').className='tag '+cls;
 }
+function strength(list,protocol,model,want='',inherited=''){
+ const codex=protocol==='codex',found=codex&&catalog.find(p=>model?p.id===model:p.default);
+ list.replaceChildren();
+ if(!state.effortChoices&&list.id!=='effort'){
+  option(list,'重启后可设置','');list.disabled=true;return
+ }
+ const valid=state.effortChoices?.[protocol]||Object.keys(efforts);
+ const allowed=codex?(found?.efforts||[]).filter(e=>valid.includes(e)):valid;
+ const label=found?.normal&&efforts[found.normal]?'模型默认 · '+efforts[found.normal]:'模型默认';
+ if(inherited||want==='default'){
+  option(list,'跟随服务 · '+(efforts[inherited]||'默认'),'');
+  option(list,label,'default')
+ }else option(list,codex&&!found&&loading?'正在读取…':label,'');
+ for(const e of allowed)option(list,(efforts[e]||e)+' · '+e,e);
+ // Keep a saved level visible when the local model list is temporarily unavailable.
+ if(want&&want!=='default'&&!allowed.includes(want))option(list,(efforts[want]||want)+' · 待核实',want);
+ list.value=want||'';
+ list.disabled=list.options.length===1||(loading&&list.id==='effort');
+ list.title=codex?(found?'仅显示当前模型支持的强度。':'读取本机 Codex 模型后可选择强度。'):'外部接口支持的强度以服务商为准。';
+ return found
+}
+function taskStrength(list,id,want){
+ const pinned=id.startsWith('codex::'),p=byId(pinned?'codex':id);
+ strength(list,p.protocol,pinned?id.slice(7):p.model,want,pinned?'':p.effort)
+}
 function renderStrength(want){
- const model=$('codexModel').value,found=catalog.find(p=>model?p.id===model:p.default);
- const list=$('effort');list.replaceChildren();option(list,'使用默认强度','');
- const allowed=found?.efforts||[];
- for(const e of allowed)option(list,(efforts[e]||e)+'  ·  '+e,e);
- if(!found&&want)option(list,want,want);
- list.value=(allowed.includes(want)||(!found&&want))?want:'';
- list.disabled=!found;
+ const found=strength($('effort'),'codex',$('codexModel').value,want);
  $('which').textContent=found?'模型 ID　'+found.id+'　·　账户提供 '+catalog.length+' 个可选模型':'由本机 Codex 选择模型。';
 }
 function accountUI(){
@@ -100,7 +119,7 @@ function accountUI(){
  renderStrength(changed?check?.effort:p.effort);
  $('test').disabled=!active;$('save').disabled=loading;
 }
-async function refresh(){
+async function refresh(quiet=false){
  if(loading)return;
  const wanted=$('codexModel').value,effort=$('effort').value;
  loading=true;check={wanted,effort};accountUI();
@@ -108,8 +127,15 @@ async function refresh(){
   let r=await post('models',{id:'codex'});catalog=r.models;check={...r,wanted,effort}
  }catch(e){catalog=[];check={error:e.message,wanted,effort}}
  finally{loading=false;providers();accountUI();
-  for(const sel of document.querySelectorAll('.route select,#use'))if(sel.value)options(sel,sel.value)
-  if(page==='tasks')notice('routeMsg',check?.connected?'已载入本机 Codex 模型，可在任务下拉框中选择。':check?.error||'未获取到可用模型。',check?.connected?'success':'error')
+  if(page==='tasks')for(const k of Object.keys(tasks)){
+   const model=$('route-'+k),level=$('route-effort-'+k);
+   options(model,model.value);taskStrength(level,model.value,level.value)
+  }
+  if(page==='run'){
+   options($('use'),$('use').value);
+   taskStrength($('useEffort'),$('use').value,$('useEffort').value)
+  }
+  if(page==='tasks'&&!quiet)notice('routeMsg',check?.connected?'已载入本机 Codex 模型，可在任务下拉框中选择。':check?.error||'未获取到可用模型。',check?.connected?'success':'error')
  }
 }
 let libraryChecked=false;
@@ -154,16 +180,17 @@ function edit(id){
   show('nameField',!p.builtin);
   $('customName').value=id==='new'?'':p.name;$('proto').value=p.protocol;
   $('url').value=p.base;$('model').value=p.model;
+  strength($('apiEffort'),p.protocol,p.model,p.effort);
   $('keyLabel').textContent=p.hasKey?'已加密保存，留空沿用':p.id==='ollama'||p.id==='new'?'本机接口可留空':'';
   $('key').placeholder=p.hasKey?'输入新密钥可替换当前密钥':'只在这里输入，不要发到对话里';
   $('apiList').replaceChildren();show('apiListField',false);
-  $('which').textContent='不支持列出模型的服务，可以直接粘贴模型 ID。';
+  $('which').textContent='可手动输入模型 ID。外部接口支持的档位以服务商为准，选择“模型默认”不发送强度参数。';
   urlPreview()
  }
 }
 function draft(){
  if(selected==='codex')return {id:selected,model:$('codexModel').value,effort:$('effort').value,revision:state.revision};
- return {id:selected,name:$('customName').value,base:$('url').value,protocol:$('proto').value,key:$('key').value,model:$('model').value,revision:state.revision}
+ return {id:selected,name:$('customName').value,base:$('url').value,protocol:$('proto').value,key:$('key').value,model:$('model').value,effort:$('apiEffort').value,revision:state.revision}
 }
 function loadAPI(){
  act('feedback','正在获取服务商的模型列表…',async()=>{
@@ -251,7 +278,13 @@ function policyUI(){
  $('modeBadge').textContent=routeDirty?'有未保存的更改':offline?'当前 · 仅本地规则':'当前 · 模型归档';
  $('modeHint').textContent=offline?'收件箱不调用模型，也不会自动深读。无法确定方向的论文会进入待确认清单。':'下方选择按任务生效。归档失败会保留原文件，不会自动换到其他接口。';
 }
-function policyChanged(){routeDirty=true;policyUI();notice('routeMsg')}
+function ensureCatalog(){
+ if(!check&&!loading&&state.effortChoices)refresh(true)
+}
+function policyChanged(){
+ routeDirty=true;policyUI();notice('routeMsg');
+ if($('modelMode').checked)ensureCatalog()
+}
 function routes(){
  notice('routeMsg');const host=$('routing');host.replaceChildren();
  $('rulesMode').checked=state.archive.mode==='rules';$('modelMode').checked=!$('rulesMode').checked;
@@ -262,14 +295,22 @@ function routes(){
  for(const [k,[title,info]] of Object.entries(tasks)){
   const row=elem('div','','route'),text=elem('div',''),sel=elem('select','');
   text.append(elem('h3',title),elem('p',info));sel.id='route-'+k;sel.setAttribute('aria-label',title);
-  options(sel,state.routes[k]);sel.onchange=policyChanged;row.append(text,sel);host.append(row)
+  const level=elem('select',''),modelLabel=elem('label','模型'),effortLabel=elem('label','推理强度');
+  level.id='route-effort-'+k;level.setAttribute('aria-label',title+'的推理强度');
+  const update=()=>taskStrength(level,sel.value,sel.value===state.routes[k]?state.routeEfforts?.[k]:'');
+  options(sel,state.routes[k]);update();
+  sel.onchange=()=>{update();policyChanged()};level.onchange=policyChanged;
+  modelLabel.append(sel);effortLabel.append(level);
+  row.append(text,modelLabel,effortLabel);host.append(row)
  }
+ if($('modelMode').checked)ensureCatalog()
 }
 function saveTasks(){
  const r=Object.fromEntries(Object.keys(tasks).map(k=>[k,$('route-'+k).value]));
  act('routeMsg','正在保存…',async()=>{
   const archive={mode:$('rulesMode').checked?'rules':'model',rules:$('ruleText').value,notify:$('notify').checked};
-  try{state=await post('routes',{routes:r,archive,revision:state.revision})}
+  const routeEfforts=Object.fromEntries(Object.keys(tasks).map(k=>[k,$('route-effort-'+k).value]));
+  try{state=await post('routes',{routes:r,routeEfforts,archive,revision:state.revision})}
   catch(e){
    if(archive.mode==='model'&&archive.rules!==state.archive.rules&&/规则|分类|第 \d+ 行/.test(e.message))
     throw new Error(e.message+' 请选择“不使用大模型”检查刚才修改的规则。');
@@ -280,7 +321,9 @@ function saveTasks(){
  })
 }
 function target(){
- const p=useProvider();
+ const p=useProvider(),task=$('task').value,id=$('use').value;
+ taskStrength($('useEffort'),id,id===state.routes[task]?state.routeEfforts?.[task]:'');
+ if(p.id==='codex')ensureCatalog();
  $('target').textContent=p.id==='codex'?'将通过本机 Codex 客户端发送到 ChatGPT。':'将发送至 '+p.base+'，按该服务商的用量规则执行。';
  $('promptHint').textContent=$('task').value==='ask'?'仅发送输入框中的文字。每次都是独立请求。':'发送输入内容和任务说明，结果仅供参考，不自动移动或修改论文。';
  notice('runMsg');show('answerArea',false)
@@ -296,7 +339,7 @@ function count(){
 function send(){
  const text=$('prompt').value.trim();
  if(!text){notice('runMsg','请先输入题名、摘要或问题。','error');return}
- const spec={id:$('use').value,task:$('task').value,text,revision:state.revision};
+ const spec={id:$('use').value,task:$('task').value,effort:$('useEffort').value,text,revision:state.revision};
  show('answerArea',false);
  act('runMsg','正在等待 '+useProvider().name+' 回复…',async()=>{
   const res=await post('ask',spec);notice('runMsg');show('answerArea',true);
@@ -308,10 +351,11 @@ async function main(){
  if(!session){notice('boot','请从程序目录的「模型设置.html」或「02_启动工作台.cmd」进入。','error');return}
  try{state=await post('state')}catch(e){notice('boot',e.message,'error');return}
  show('boot',false);show('connect',true);
+ if(!state.effortChoices)notice('boot','后台尚未更新。请等正在进行的审核完成，再从托盘重启 PaperDesk，启用分任务推理强度。');
  for(const k of Object.keys(pages))$('n-'+k).onclick=()=>nav(k);
  $('quick').onclick=()=>nav('run');$('back').onclick=()=>nav('connect');
  $('add').onclick=()=>{if(discard()){edit('new');$('customName').focus()}};
- $('refresh').onclick=refresh;$('save').onclick=save;$('remove').onclick=remove;
+ $('refresh').onclick=()=>refresh();$('save').onclick=save;$('remove').onclick=remove;
  $('checkLibrary').onclick=checkCodexLibrary;$('copyLibraryExample').onclick=copyLibraryExample;
  $('test').onclick=test;$('load').onclick=loadAPI;$('saveTasks').onclick=saveTasks;
  $('connect').addEventListener('input',e=>{
@@ -321,8 +365,10 @@ async function main(){
    show('apiListField',false);urlPreview()
   }
   if(e.target.id==='codexModel')renderStrength('');
+  if(['model','proto','url'].includes(e.target.id))strength($('apiEffort'),$('proto').value,$('model').value);
  });
- $('apiList').onchange=()=>{if($('apiList').value){$('model').value=$('apiList').value;changed=true}};
+ $('apiList').onchange=()=>{if($('apiList').value){$('model').value=$('apiList').value;strength($('apiEffort'),$('proto').value,$('model').value);changed=true}};
+ $('useEffort').onchange=()=>{notice('runMsg');show('answerArea',false)};
  $('task').onchange=taskChange;$('use').onchange=target;$('send').onclick=send;$('prompt').oninput=count;
  $('example').onclick=()=>{
   if($('prompt').value&&!confirm('替换输入框当前内容？'))return;

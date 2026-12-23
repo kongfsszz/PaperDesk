@@ -11,7 +11,7 @@ from pathlib import Path
 import retrieval as kb
 from research_index import HOME, STATE, VERSION, compact, connect, stats, build, current
 from reading_extract import FIELDS, SETTING, RESULT
-from providers import Store, Problem, task_profile, invoke
+from providers import Store, Problem, invoke
 
 _build=threading.Lock()
 _ai=threading.BoundedSemaphore(1)
@@ -135,7 +135,7 @@ def analyze(db,state,rid,hits=None,q='',expected=None,background=False):
     is_card=hits is None
     task='read' if is_card else 'ask'
     store=Store(state)
-    profile,key=store.credentials(task_profile(store.providers,store.routes[task]))
+    profile,key=store.credentials(store.profile(task))
     if expected is not None and str(store.rev)!=str(expected):raise Problem('模型设置已更改，请刷新页面后重新确认。')
     if is_card:
         record=kb.safe_doc(db,rid)
@@ -170,8 +170,7 @@ def route_info(state):
     st=Store(state)
     res={'revision':st.rev,'archiveMode':st.archive['mode']}
     for name in ('read','ask'):
-        profile=task_profile(st.providers,st.routes[name])
-        res[name]=profile['name']+' / '+(profile['model'] or '跟随 Codex')
+        res[name]=st.model_label(name)
     return res
 
 def dispatch(data,state=STATE):

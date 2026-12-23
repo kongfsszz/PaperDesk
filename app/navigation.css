@@ -59,9 +59,14 @@ dialog.pd-reader::backdrop{background:#081828a6}
 .pd-reader-bar button:hover:enabled{color:var(--pd-accent);background:var(--pd-accentSoft)}
 .pd-reader-bar button:disabled{opacity:.48;cursor:default}
 .pd-reader-bar>button{color:var(--pd-accent);font-weight:600}
-.pd-reader-page{flex:1;overflow:auto;background:var(--pd-inset);padding:14px;min-height:0;overscroll-behavior:contain}
-.pd-reader-page img{display:block;width:min(100%,980px);height:auto;margin:auto;background:white;box-shadow:0 2px 10px #0d2d3b29}
-.pd-reader-page.pd-expanded img{max-width:none;width:max(1430px,140%)}
+.pd-reader-page{flex:1;position:relative;overflow:auto;overflow-anchor:none;scrollbar-gutter:stable;background:var(--pd-inset);padding:14px;min-height:0;overscroll-behavior:contain}
+.pd-reader-sheet{position:relative;box-sizing:border-box;display:flow-root;width:min(100%,980px);aspect-ratio:var(--sheet-ratio,210/297);margin:0 auto;background:var(--pd-surface);box-shadow:0 2px 10px #0d2d3b29}
+.pd-reader-sheet:not(:last-child){margin-bottom:16px}
+.pd-reader-sheet:empty::after{content:'第 ' attr(data-page) ' 页 · 加载中…';position:absolute;top:24px;width:100%;text-align:center;color:var(--pd-muted)}
+.pd-reader-page.pd-expanded:not(.pd-words) .pd-reader-sheet:not(.pd-text-only){max-width:none;width:max(1430px,140%)}
+.pd-reader-page .pd-reader-sheet img{display:block;width:100%;height:auto;max-width:none;margin:0;background:white}
+.pd-reader-page.pd-words .pd-reader-sheet,.pd-reader-sheet.pd-text-only{aspect-ratio:auto;min-height:55vh}
+.pd-reader-page.pd-words .pd-reader-sheet:empty,.pd-reader-sheet.pd-text-only:empty{height:var(--text-height,70vh)}
 .pd-reader-page .pd-reader-text{padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--pd-surface);color:var(--pd-ink);max-width:920px;margin:auto;font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif}
 .pd-reader-page .pd-reader-state{margin:10px 0;text-align:center;color:var(--pd-muted)}
 .pd-reader [hidden]{display:none!important}

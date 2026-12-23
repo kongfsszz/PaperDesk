@@ -10,7 +10,7 @@ from archive import snapshot
 from citations import DOI, crossref_matches, doi
 from duplicate_review import identify, is_wait, normalized, valid_path
 from paper_review import check, clean, get_db
-from providers import Problem, Store, invoke, task_profile
+from providers import Problem, Store, invoke
 from source_probe import ABSTRACT, SENSITIVE, extract_abs, fingerprint
 from topic_rules import UNKNOWN, topic_name
 
@@ -237,8 +237,8 @@ def evidence(obj, pages, local=None):
     return values
 
 
-def examine(store, fields, pages, matches, local=None):
-    profile, key = store.credentials(task_profile(store.providers, store.routes['ask']))
+def examine(store, fields, pages, matches, local=None, cancel=None):
+    profile, key = store.credentials(store.profile('ask'))
     # Do not send local paths, the full file, notes, or metadata of other papers.
     def redact(t):
         return re.sub(r'[\w.+-]+@[\w.-]+\.\w+|[a-zA-Z]:[\\/]\S+|\b\d{10,}\b', '[已隐藏]', t)
@@ -249,7 +249,7 @@ def examine(store, fields, pages, matches, local=None):
         local = {k:local[k] for k in ('page','pageEnd','abstract') if k in local}
         local['abstract'] = redact(local['abstract'])
         payload['candidate'] = local
-    response = invoke(profile, key, INSTRUCTIONS + json.dumps(payload, ensure_ascii=False))
+    response = invoke(profile, key, INSTRUCTIONS + json.dumps(payload, ensure_ascii=False), cancel=cancel)
     try:
         text = response['reply'].strip()
         obj = json.loads(text[text.index('{'):text.rindex('}')+1])
@@ -326,7 +326,7 @@ def inspect_pending(state, data, progress=lambda stage: None):
                     pending(state, data, snap)
                     check(Store(state).rev == store.rev, '模型设置已变更，请刷新后重试。')
                     progress('reviewing')
-                    result.update(examine(store, fields, pages, result['records'], local))
+                    result.update(examine(store, fields, pages, result['records'], local, data.get('_cancel')))
             except Problem as exc:
                 result['warnings'].append(str(exc))
     if not local and not overlay and not any(s['field']=='abstract' for s in result['suggestions']):
@@ -404,7 +404,7 @@ class ReviewJobs:
         check(isinstance(items, list) and items, '没有可审核的文献。')
         store = Store(self.state)
         check(store.rev == data.get('revision'), '模型设置已变更，请刷新后重新核对。')
-        task_profile(store.providers, store.routes['ask'])
+        store.profile('ask')
         candidates = {}
         with closing(get_db(self.state)) as db:
             for ref in items:
@@ -443,16 +443,20 @@ class ReviewJobs:
                 self._enqueue(dict(query, batch=number))
                 count += 1
             check(count, '没有新增审核任务。文献已处理或内容已变化，请刷新列表。')
+            self.batch_cancel = threading.Event()
             self.batch = dict(number=number, total=count, skipped=len(items)-count,
                               finished=0, issues=0, stopped=0)
             self._start('ai')
 
-    def stop_batch(self, number):
+    def stop_batch(self, number, include_active=False):
         with self.lock:
             check(self.batch and type(number) is int and self.batch['number'] == number,
                   '本批审核已经变化，请刷新后再试。')
+            if include_active:
+                self.batch_cancel.set()
+            # A detached job's late response is ignored by the identity check in _run.
             for rid, job in list(self.jobs.items()):
-                if job.get('batch') == number and job['phase'] == 'queued':
+                if job.get('batch') == number and not job['done'] and (include_active or job['phase'] == 'queued'):
                     del self.jobs[rid]
                     self.batch['stopped'] += 1
                     self.version += 1
@@ -481,7 +485,7 @@ class ReviewJobs:
                 if not job['done']:
                     ahead[job['mode']] += 1
             return dict(version=self.version, jobs=jobs, batch=dict(self.batch) if self.batch else None,
-                        supportsBatch=True)
+                        supportsBatch=True, supportsStopActive=True)
 
     def active(self):
         with self.lock:
@@ -497,6 +501,8 @@ class ReviewJobs:
                 job['phase'] = 'starting'
                 self.version += 1
                 request = dict(job, confirm=True, op='assist')
+                if job.get('batch'):
+                    request['_cancel'] = self.batch_cancel
 
             def progress(phase):
                 with self.lock:

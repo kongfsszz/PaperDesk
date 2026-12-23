@@ -47,11 +47,10 @@ def queue(state,full=False):
     related={p[k] for p in audit['pairs'].values() for k in ('a','b')}
     selected=[public(d,places.get(i,[])) for i,d in docs.items() if is_wait(d) or d['pending']==2 or i in related]
     from topic_rules import catalog
-    from providers import Store,task_profile
+    from providers import Store
     store=Store(state)
     try:
-        profile=task_profile(store.providers,store.routes['ask'])
-        model=profile['name']+' / '+(profile['model'] or '跟随 Codex')
+        model=store.model_label('ask')
     except Problem:
         model=''
     return dict(rows=selected,pairs=list(audit['pairs'].values()),checked=len(audit['files']),labels=LABELS,

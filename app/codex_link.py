@@ -144,11 +144,16 @@ class LocalCodex:
         self.p.stdin.write(json.dumps(obj, ensure_ascii=False).encode("utf8")+b"\n")
         self.p.stdin.flush()
 
-    def next(self, end):
+    def next(self, end, cancel=None):
         while True:
+            if cancel is not None and cancel.is_set():
+                return None
+            timeout=max(.01,end-time.monotonic())
             try:
-                item = self.q.get(timeout=max(.01, end-time.monotonic()))
+                item = self.q.get(timeout=min(.25,timeout) if cancel is not None else timeout)
             except queue.Empty:
+                if cancel is not None and time.monotonic()<end:
+                    continue
                 raise Problem("Codex 响应超时，请稍后再试。")
             if item is None:
                 raise Problem("Codex 本机服务已退出。请检查 CLI 版本与登录状态。")
@@ -193,7 +198,9 @@ class LocalCodex:
                 break
         return {**result, "models":models}
 
-    def ask(self, text, model="", effort=""):
+    def ask(self, text, model="", effort="", cancel=None):
+        if cancel is not None and cancel.is_set():
+            raise Problem("本批审核已停止。")
         self.account()
         cfg = {"ephemeral":True,"cwd":self.tmp.name,"sandbox":"read-only",
                "approvalPolicy":"never","modelProvider":"openai",
@@ -204,11 +211,18 @@ class LocalCodex:
         args={"threadId":th["thread"]["id"],"input":[{"type":"text","text":text}]}
         if effort:
             args["effort"]=effort
-        self.call("turn/start",args,45)
+        if cancel is not None and cancel.is_set():
+            raise Problem("本批审核已停止。")
+        started=self.call("turn/start",args,45)
         end = time.monotonic()+130
         snippets,final=[],[]
         while True:
-            event=self.next(end)
+            event=self.next(end,cancel)
+            if event is None:
+                turn_id=(started.get("turn") or {}).get("id")
+                if turn_id:
+                    self.call("turn/interrupt",{"threadId":args["threadId"],"turnId":turn_id},3)
+                raise Problem("本批审核已停止。")
             method,params=event.get("method"),event.get("params") or {}
             if params.get("threadId") not in (None,args["threadId"]):
                 continue

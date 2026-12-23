@@ -43,6 +43,7 @@
 <label>模型 ID</label>
 <div class="modelPick"><input aria-label="模型 ID" id="model" maxlength="180" spellcheck="false" placeholder="输入准确的模型 ID，或从列表选择" autocomplete="off"><button id="load" class="light">获取模型列表</button></div>
 <label id="apiListField" hidden>可用模型<select id="apiList"></select></label>
+<label class="api-strength">推理强度<select id="apiEffort"></select></label>
 </div>
 <p id="which" class="hint"></p>
 <div class="scope"><h3 id="scopeTitle">调用方式</h3><p id="scopeNote"></p></div>
@@ -63,7 +64,7 @@
 </div>
 <p class="hint" id="modeHint"></p>
 </div>
-<div id="modelRoutes"><div id="routing"></div><div class="route bottomNote"><p>同一模型的分类和摘要会合并请求。外部接口可能按用量收费。更改模型设置后，如需自动 AI 深读，请在研究工作台重新开启。</p><button class="light" id="loadChoices">读取本机 Codex 可选模型</button></div></div>
+<div id="modelRoutes"><div id="routing"></div><div class="route bottomNote"><p>分类与摘要的模型和强度相同时会合并请求。分开请求或提高强度可能增加耗时和费用。外部模型请按服务商支持的档位选择。更改设置后，需重新开启自动 AI 深读。</p><button class="light" id="loadChoices">读取本机 Codex 可选模型</button></div></div>
 <section class="section ruleArea" id="editRules" aria-labelledby="ruleHeading" hidden>
 <div class="row"><h2 id="ruleHeading">自定义关键词与补充规则</h2><button class="plain" id="toggleBatch">批量编辑</button></div>
 <p>选已有方向补充关键词，或直接输入新方向。匹配题名和摘要时，自定义关键词的权重更高。</p>
@@ -85,7 +86,7 @@
 <div class="bottom"><div class="row"><button class="plain" id="back">管理模型服务</button><button class="primary" id="saveTasks">保存归档设置</button></div><div id="routeMsg" hidden role="status"></div></div>
 </section>
 <section id="run" class="card single" hidden>
-<div class="section"><div class="pair"><label>任务<select id="task"></select></label><label>本次使用<select id="use"></select></label></div>
+<div class="section"><div class="trial-picks"><label>任务<select id="task"></select></label><label>本次使用<select id="use"></select></label><label>本次推理强度<select id="useEffort"></select></label></div>
 <p class="hint" id="target"></p></div>
 <div class="section"><label for="prompt">发送内容</label>
 <textarea rows="7" id="prompt" maxlength="24000" placeholder="粘贴要核查的论文题名、摘要，或输入一个问题…"></textarea>

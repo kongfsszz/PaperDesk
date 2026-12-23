@@ -14,8 +14,9 @@
 <aside><div class="filters">
 <div id="bulk" hidden>
 <button type="button" class="primary" id="bulk-start" disabled><span>AI 一键全部审核</span><span id="bulk-count"></span></button>
+<button type="button" id="bulk-stop" aria-describedby="bulk-hint" hidden>停止一键审核</button>
 <div id="bulk-progress" role="status" hidden>
-<div class="row"><b id="bulk-title"></b><button type="button" class="link" id="bulk-stop" hidden>停止排队</button></div>
+<b id="bulk-title"></b>
 <progress id="bulk-meter" aria-label="批量审核进度"></progress><div class="sub" id="bulk-detail"></div>
 </div><div id="bulk-hint" class="sub" hidden></div>
 </div><input type="search" placeholder="搜编号、标题或原文件名" aria-label="筛选文献" id="query">

@@ -155,26 +155,27 @@ function paintBatch(){
  const start=$('bulk-start'),stop=$('bulk-stop'),hint=$('bulk-hint'),meter=$('bulk-meter');
  start.disabled=batchBusy||!!remaining||!count||!data.reviewModel||!data.reviews?.supportsBatch;
  start.hidden=remaining>0;
+ stop.hidden=!remaining;stop.disabled=batchBusy;
  $('bulk-count').textContent=count+' 篇';
  $('bulk-progress').hidden=!batch;
  if(batch){
   const waiting=[...jobs.values()].filter(j=>j.batch===batch.number&&j.phase==='queued').length;
   meter.max=batch.total;meter.value=batch.finished;
-  const label=remaining?'AI 审核中':batch.stopped?'已停止排队':'本批已结束';
+  const label=remaining?'AI 审核中':batch.stopped?'本批已停止':'本批已结束';
   $('bulk-title').textContent=label+' · '+batch.finished+' / '+batch.total;
-  stop.hidden=!waiting;stop.disabled=batchBusy;
-  stop.textContent='停止排队';
+  if(!data.reviews.supportsStopActive)stop.hidden=!waiting;
+  stop.textContent=data.reviews.supportsStopActive?'停止一键审核':'停止排队';
   const parts=['完成 '+(batch.finished-batch.issues)+' 篇'];
   if(batch.issues)parts.push('需复查 '+batch.issues+' 篇');
   if(waiting)parts.push('排队 '+waiting+' 篇');
-  if(batch.stopped)parts.push('已移出 '+batch.stopped+' 篇');
+  if(batch.stopped)parts.push('已停止 '+batch.stopped+' 篇');
   if(batch.skipped)parts.push('跳过 '+batch.skipped+' 篇');
   $('bulk-detail').textContent=parts.join(' · ')
  }
  let message='';
  if(!data.reviews?.supportsBatch)message='请保存修改后重启 PaperDesk，启用批量审核。';
  else if(!data.reviewModel)message='请先在模型设置中选择问答模型。';
- else if(remaining)message='可切换页面。退出托盘会中断审核。';
+ else if(remaining)message=data.reviews.supportsStopActive?'停止后保留已完成的建议。已发出的请求仍可能计费。':'可切换页面。退出托盘会中断审核。';
  else if(edited)message='当前文献有未保存的修改，本批将跳过。';
  else if(!count&&pending.length)message='暂无可新增的审核任务。';
  else if(count&&pending.length!==count)message='自动跳过已完成、进行中或需手动核对的文献。';
@@ -186,7 +187,9 @@ async function sendBatch(payload){
  try{
   const status=await request(payload);
   acceptJobs(status);$('job-connection').hidden=true;
-  msg(payload.op==='assist-stop'?'已停止本批排队，正在处理的文献会继续完成。':'已提交后台审核。请逐篇查看建议并确认归档。')
+  if(payload.op==='assist-stop'){
+   msg(payload.includeActive?'本批审核已停止，已完成的建议保留。':'已停止排队，当前文献会继续审核。')
+  }else msg('已提交后台审核。请逐篇查看建议并确认归档。')
  }catch(e){
   fail(e);
   if(!e.expired)await pollJobs()
@@ -224,7 +227,7 @@ $('bulk-start').onclick=confirmBatch;
 $('bulk-stop').onclick=()=>{
  if(!batch||batchBusy)return;
  const number=batch.number;
- if(confirm('停止本批尚未开始的审核？已完成的建议会保留，正在处理的一篇会继续完成。'))sendBatch({op:'assist-stop',batch:number})
+ sendBatch({op:'assist-stop',batch:number,includeActive:data.reviews.supportsStopActive===true})
 };
 function jobLabel(d){
  const j=jobFor(d);

@@ -130,7 +130,8 @@ class ReviewTest(unittest.TestCase):
         requests=[dict(id=n,rev=self.row(n)['rev'],title=f'Study {n}',doi='',mode='ai',revision=0,
                        confirm=True,type='published') for n in (1,2,3)]
         entered,release=threading.Event(),threading.Event()
-        def reply(profile,key,text):
+        def reply(profile,key,text,cancel=None):
+            self.assertIsNone(cancel)  # Single reviews are independent of batch cancellation.
             title=json.loads(text.splitlines()[-1])['paper']['title']
             if title=='Study 1':
                 entered.set()
