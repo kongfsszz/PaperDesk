@@ -27,6 +27,15 @@ const Desk=(()=>{
  };
  const url=key=>sections[key][file?1:2];
  const make=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
+ // An explicit number is always exact. Keep unmatched bare numbers searchable as text (e.g. years).
+ function paperNumber(input,items){
+  const text=input.normalize('NFKC').trim();
+  const marked=/^(?:(?:文献|论文|文章)\s*(?:编号|序号)?|编号|序号|id|#)\s*[:#]?\s*(\d+)$/i.exec(text)
+    || /^第\s*(\d+)\s*篇$/.exec(text);
+  if(!marked&&!/^\d+$/.test(text))return '';
+  const id=(marked?marked[1]:text).replace(/^0+(?=\d)/,'');
+  return marked||items.some(item=>String(item.id)===id)?id:''
+ }
  function active(key){
   for(const item of nav.querySelectorAll('[data-section]')){
    if(item.dataset.section===key)item.setAttribute('aria-current','page');
@@ -302,5 +311,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav}
+ return {active,route,listen,paperNumber,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav}
 })();

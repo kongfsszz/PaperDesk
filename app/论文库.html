@@ -15,7 +15,7 @@
  </div>
  <form id="homeSearch" role="search">
   <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-  <input type="search" id="homeQuery" maxlength="280" aria-label="搜索论文" placeholder="搜索题名、摘要、关键词或 DOI" autocomplete="off" required>
+  <input type="search" id="homeQuery" maxlength="280" aria-label="搜索论文" placeholder="搜文献编号、题名、摘要、关键词或 DOI" autocomplete="off" required>
   <select id="homeScope" aria-label="搜索范围"><option value="catalog">题录与摘要</option><option value="pages">全文和页码</option></select>
   <button type="submit">检索</button>
  </form>
@@ -43,7 +43,7 @@
 <div id="fileNotice" hidden role="status"></div>
 <div class="row"><nav id="tabs" aria-label="归档状态"></nav><button id="toggle">查看试跑示例</button></div>
 <div id="notice" hidden>试跑示例 · 以下均为虚构的演示题录，不计入你的实际目录。</div>
-<section class="box"><div class="filters"><input id="query" type="search" aria-label="搜索" placeholder="搜中英文题名、摘要、关键词或 DOI"><select id="origin" aria-label="文件来源"></select><select id="topic" aria-label="研究方向"></select><select id="venue" aria-label="期刊或会议"></select><select id="year" aria-label="发表年"></select></div>
+<section class="box"><div class="filters"><input id="query" type="search" aria-label="搜索" placeholder="搜文献编号、题名、摘要、关键词或 DOI"><select id="origin" aria-label="文件来源"></select><select id="topic" aria-label="研究方向"></select><select id="venue" aria-label="期刊或会议"></select><select id="year" aria-label="发表年"></select></div>
 <div id="meta"><span id="hits" role="status"></span><button id="scan">查找全文和页码</button></div><div id="list"></div></section>
 <footer><span id="total"></span><div class="links"><a id="reviewList" href="./待确认核对.html">待确认清单与回收站</a><a id="duplicatesFolder" href="./重复下载/" target="_blank" rel="noopener">重复下载目录 ↗</a></div></footer>
 </main>

@@ -110,7 +110,9 @@ function readList(loadMore=false){
  rememberFilters();
  const q=$('query').value.trim().toLowerCase();
  const topic=$('topic').value;
- const list=all.list.filter(d=>(!topic||d.topic===topic)&&(!q||String(d.id)===q||[d.zh,d.title,d.doi,d.topic,d.venue].join(' ').toLowerCase().includes(q)));
+ const number=Desk.paperNumber(q,all.list);
+ const list=all.list.filter(d=>(!topic||d.topic===topic)&&
+  (number?String(d.id)===number:!q||[d.zh,d.title,d.doi,d.topic,d.venue].join(' ').toLowerCase().includes(q)));
  if(!q)list.sort((a,b)=>b.id-a.id);
  const k=loadMore?hits.length:0;
  if(!loadMore)clear();

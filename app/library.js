@@ -223,14 +223,28 @@ function draw(){
   const next=internal('逐篇核对与查重','review');next.className='action';tabs.append(next)
  }
  if(tab==='重复下载'&&!sample)tabs.append(internal('查看回收站','review','#trash'));
- const rows=data.filter(r=>inTab(r,tab)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
- $('hits').textContent=(pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
+ const number=pageHits?'':Desk.paperNumber(q,data);
+ const byNumber=number?data.find(r=>String(r.id)===number):null;
+ const rows=data.filter(r=>{
+  if(!inTab(r,tab)||!['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认')))return false;
+  if($('origin').value&&!sourceList(r).includes($('origin').value))return false;
+  if(pageHits)return pageHits.has(r.id);
+  if(number)return r===byNumber;
+  return [r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q)
+ }).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ $('hits').textContent=number?'按文献编号精确查找 · '+rows.length+' 条':
+  (pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
  const list=$('list');list.replaceChildren();count=0;
  if(!rows.length){
   const el=make('div',undefined,'empty');
-  el.append(make('h2',data.length?'没有匹配的记录':'还没有归档论文'));
+  const reason=byNumber?'文献 '+number+' 不在当前筛选范围内':number?'未找到文献 '+number:'没有匹配的记录';
+  el.append(make('h2',data.length?reason:'还没有归档论文'));
   if(!data.length){el.append(make('p','启动归档后，将 PDF 放进收件箱。归档完成后，论文会出现在这里。'));let b=make('button','查看演示题录','pri');b.onclick=()=> $('toggle').click();el.append(b)}
-  else{let b=make('button','清除筛选');b.onclick=reset;el.append(b)}
+  else if(byNumber){
+   const b=make('button','清除筛选并查看文献 '+number);
+   b.onclick=()=>{tab='全部';for(const id of fields)if(id!=='query')$(id).value='';draw()};
+   el.append(b)
+  }else{let b=make('button','清除筛选');b.onclick=reset;el.append(b)}
   list.append(el)
  }
  function more(){
@@ -238,7 +252,7 @@ function draw(){
   for(const r of rows.slice(count,count+60)){
    const el=make('article'),body=make('div'),info=make('aside');
    const trail=make('div',undefined,'place');
-   [r.topic||'方向待定',r.venue||'刊会待定',r.year||'发表年待定'].forEach((s,i)=>{if(i)trail.append(make('span','　/　'));trail.append(document.createTextNode(s))});
+   ['文献 '+r.id,r.topic||'方向待定',r.venue||'刊会待定',r.year||'发表年待定'].forEach((s,i)=>{if(i)trail.append(make('span','　/　'));trail.append(document.createTextNode(s))});
    body.append(trail);
    const open=!sample&&r.exists&&/^(论文库|待确认|重复下载)\//.test(r.path)&&!r.path.includes('..'+'/')&&/\.(pdf|caj)$/i.test(r.path);
    const title=open?original((r.zh||r.title)+' ↗',r):make('strong',r.zh||r.title);
@@ -316,7 +330,13 @@ async function viewExamples(yes){
 $('toggle').onclick=async()=>{
  try{await viewExamples(!sample);reset()}catch(e){report(e)}
 };
-$('scan').onclick=pageSearch;$('query').oninput=()=>{clearPages();draw()};$('query').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&!sample&&!$('scan').disabled)pageSearch()};
+$('scan').onclick=pageSearch;
+$('query').oninput=()=>{clearPages();draw()};
+$('query').onkeydown=e=>{
+ if(e.key!=='Enter'||e.isComposing||sample||$('scan').disabled)return;
+ if(!pageHits&&Desk.paperNumber($('query').value,src)){e.preventDefault();draw();return}
+ pageSearch()
+};
 function offlineSnapshot(name){
  return new Promise((resolve,reject)=>{
   const s=document.createElement('script');s.src=name==='示例'?'./library_examples.js':'./运行数据/'+name+'.js?t='+Date.now();
@@ -387,7 +407,7 @@ function homePapers(){
  const list=$('homePapers');list.replaceChildren();
  for(const r of papers.slice(0,6)){
   const title=r.zh||r.title||r.original||'未命名文献';
-  const detail=[r.venue,r.year,r.topic].filter(Boolean).join('  ·  ');
+  const detail=['文献 '+r.id,r.venue,r.year,r.topic].filter(Boolean).join('  ·  ');
   const url=Desk.url('writing')+'#notes&rid='+r.id;
   list.append(homeItem('paper',title,detail,url,r.date||''))
  }
@@ -433,7 +453,7 @@ if(!Desk.file){
  box.onclick=e=>{e.preventDefault();Desk.folder('inbox')}
 }
 $('homeScope').onchange=()=>{
- $('homeQuery').placeholder=$('homeScope').value==='pages'?'查找原文中的词句和文件页码':'搜索题名、摘要、关键词或 DOI'
+ $('homeQuery').placeholder=$('homeScope').value==='pages'?'查找原文中的词句和文件页码':'搜文献编号、题名、摘要、关键词或 DOI'
 };
 $('homeSearch').onsubmit=e=>{
  e.preventDefault();
