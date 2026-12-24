@@ -64,20 +64,25 @@ def original(state, rid):
 def dispatch(state, data):
     op = data.get('op')
     try:
+        if op == 'reminder':
+            from reminder_prefs import change
+            return change(state, data), JSON
         if op in ('copy-check','copy-trash'):
             from paper_review import handle
             return handle(state, data), JSON
-        if op in ('inbox-show','inbox-preview','supplement-check','supplement-attach','supplement-open','supplement-show'):
+        if op in ('inbox-show','inbox-preview','supplement-check','supplement-attach','supplement-open','supplement-show','supplement-path','inbox-path'):
             from supplements import dispatch as supplements
             return supplements(state, data)
         if op == 'folder':
             open_folder(state.parent, data['key'])
             return {'opened': True}, JSON
-        if op == 'show-original':
+        if op in ('show-original', 'original-path'):
             from source_probe import fingerprint
             path, expected = catalog_file(state, data.get('rid'))
             if fingerprint(path) != expected:
                 raise Problem('文件内容已变化，请先核对原件。')
+            if op == 'original-path':
+                return {'path': str(path)}, JSON
             explorer_window.show(path, select=True)
             return {'opened': True}, JSON
         if op == 'open-original':
@@ -91,16 +96,22 @@ def dispatch(state, data):
         if op in ('catalog', 'health'):
             health = snapshot(state/'状态.js', 'libraryHealth', {})
             health['fileActions'] = True
-            if health.get('errors'):
-                from source_probe import is_supplement
-                # A move from the UI can precede the next watcher heartbeat.
-                old=health['errors']
-                health['errors']=[e for e in old if Path(e['name']).name==e['name']
-                                  and (state.parent/'00_收件箱'/e['name']).is_file()]
-                health['waiting']=max(0,health.get('waiting',0)-len(old)+len(health['errors']))
-                for error in health['errors']:
-                    if is_supplement(error['name']) or '补充材料' in error['error']:
-                        error['supplement'] = True
+            from reminder_prefs import muted
+            from source_probe import is_supplement
+            hidden=muted(state)
+            health['mutedKeys']=sorted(hidden)
+            # A toggle, a replacement or an attachment can precede the watcher's next heartbeat.
+            old=health.get('errors',[])
+            issues,quiet=[],[]
+            for entry in old+health.get('mutedInbox',[]):
+                name=entry['name']
+                if Path(name).name!=name or not (state.parent/'00_收件箱'/name).is_file():
+                    continue
+                entry.setdefault('error','已恢复提醒，等待重新检查')
+                if is_supplement(name) or '补充材料' in entry['error']:
+                    entry['supplement']=True
+                (quiet if entry.get('reminderKey') in hidden else issues).append(entry)
+            health.update(errors=issues,mutedInbox=quiet,waiting=max(0,health.get('waiting',0)-len(old)+len(issues)))
             value = {'health': health}
             if op == 'catalog':
                 value.update(rows=snapshot(state/'目录.js', 'libraryRows', []),

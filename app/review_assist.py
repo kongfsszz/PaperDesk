@@ -405,6 +405,8 @@ class ReviewJobs:
         store = Store(self.state)
         check(store.rev == data.get('revision'), '模型设置已变更，请刷新后重新核对。')
         store.profile('ask')
+        from reminder_prefs import muted, paper_key
+        hidden = muted(self.state)
         candidates = {}
         with closing(get_db(self.state)) as db:
             for ref in items:
@@ -420,7 +422,8 @@ class ReviewJobs:
                     continue
                 doc = identify(*row)
                 meta = doc['m']
-                if not is_wait(doc) or doc['rev'] != rev or batch_hold(meta):
+                if (not is_wait(doc) or doc['rev'] != rev or batch_hold(meta)
+                        or paper_key(rid,doc['digest']) in hidden):
                     continue
                 venue = meta.get('venue') or ''
                 kind = ('thesis' if venue == '学位论文' else

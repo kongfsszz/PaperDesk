@@ -85,7 +85,7 @@ function abandon(){return !edited||confirm('当前修改尚未保存，确定离
 function swap(d){
  if(busy||!abandon())return;
  edited=false;current=d.id;msg('');
- if(!rows.includes(d)){$('query').value='';$('filter').value='all'}
+ if(!rows.includes(d)){$('query').value='';$('filter').value=d.muted?'muted':'all'}
  Desk.route('paper='+current,true);draw();reveal()
 }
 function reveal(afterSave=false){
@@ -141,7 +141,7 @@ function jobFor(d){
 let batch=null,batchBusy=false;
 function batchCandidates(list){
  return list.filter(d=>{
-  if(d.deleted||d.status!=='待确认'||d.batchHold||submitting.has(d.id)||(edited&&d.id===current))return false;
+  if(d.deleted||d.muted||d.status!=='待确认'||d.batchHold||submitting.has(d.id)||(edited&&d.id===current))return false;
   const j=jobFor(d);
   return !j||j.done&&!(j.mode==='ai'&&j.phase==='done')
  })
@@ -150,8 +150,9 @@ function paintBatch(){
  if(!data)return;
  $('bulk').hidden=bin;
  if(bin)return;
- const pending=data.rows.filter(d=>!d.deleted&&d.status==='待确认'),count=batchCandidates(pending).length;
+ const pending=data.rows.filter(d=>!d.deleted&&!d.muted&&d.status==='待确认'),count=batchCandidates(pending).length;
  const remaining=batch?batch.total-batch.finished-batch.stopped:0;
+ if(!remaining&&$('filter').value==='muted'){$('bulk').hidden=true;return}
  const start=$('bulk-start'),stop=$('bulk-stop'),hint=$('bulk-hint'),meter=$('bulk-meter');
  start.disabled=batchBusy||!!remaining||!count||!data.reviewModel||!data.reviews?.supportsBatch;
  start.hidden=remaining>0;
@@ -432,7 +433,8 @@ function reader(){
  }
  const location=make('div',undefined,'row review-path');
  location.append(make('span','已存入　'+d.path.split('/').slice(0,-1).join(' / ')),
-   button('打开文件所在位置',b=>d.status==='待确认'?request({op:'folder',id:d.id,rev:d.rev}):Desk.locateFile({rid:d.id},b),'link'));
+   make('div',undefined,'wrap'));
+ location.lastChild.append(button('打开文件所在位置',b=>d.status==='待确认'?request({op:'folder',id:d.id,rev:d.rev}):Desk.locateFile({rid:d.id},b),'link'),Desk.pathButton({rid:d.id},'link'));
  box.append(location);
  const source=make('details'),srcLabel=make('summary','文件名、来源和识别依据');
  source.append(srcLabel,make('p',d.path),make('p','原名　'+d.original),make('p','来源　'+(d.sources.join('、')||d.source)+'　·　SHA-256 前缀 '+d.signature),make('p',d.basis),make('p',d.verified||d.extraction||''));box.append(source);
@@ -509,6 +511,11 @@ function reader(){
  form.oninput=()=>{edited=true;check.checked=false;protection();paintBatch()};
  reviewTools(d,form,section,candidate,s=>{detected={...s,abstract:s.value}},lastPage);
  const controls=make('div',undefined,'actions'),right=make('div',undefined,'wrap');
+ if(d.reminderKey){
+  const toggle=button(d.muted?'恢复提醒':'不再提醒',()=>toggleReminder(d),'link');
+  toggle.title=d.muted?'重新列入待确认':'从待办和后续一键审核中移除，保留原件、建议和检索状态';
+  right.append(toggle)
+ }
  const skip=button('先跳过',()=>swap(rows[(rows.indexOf(d)+1)%rows.length]));skip.disabled=rows.length<2;
  right.append(skip,button('确认归档并下一篇',async b=>{
    if(checked.isConnected&&!check.checked){check.focus();throw Error('请先对照原件，勾选页面下方的确认框后再保存。')}
@@ -521,11 +528,22 @@ function reader(){
  controls.append(button('删除这份文件…',()=>prepare(d),'remove'),right);box.append(controls)
 }
 
+async function toggleReminder(d){
+ if(!abandon())return;
+ busy=true;$('reader').inert=true;
+ const index=rows.indexOf(d),next=rows[index+1]?.id||rows[index-1]?.id||0;
+ try{
+  await Desk.library({op:'reminder',rid:d.id,key:d.reminderKey,muted:!d.muted});
+  edited=false;await update(false,next,true);
+  msg(d.muted?'已恢复提醒。':'已关闭提醒。可从左侧筛选的“已关闭提醒”恢复，原件仍可检索。');
+  reveal(true)
+ }finally{busy=false;$('reader').inert=false}
+}
 function applyFilter(){
  const key=$('filter').value,q=$('query').value.toLowerCase().trim();
- rows=data.rows.filter(d=>(bin?d.deleted:!d.deleted&&d.status==='待确认')&&
+ rows=data.rows.filter(d=>(bin?d.deleted:!d.deleted&&d.status==='待确认'&&!!d.muted===(key==='muted'))&&
   (!q||String(d.id)===q||[d.title,d.zh,d.fileName,d.original,d.venue,d.reason].join(' ').toLowerCase().includes(q))&&
-  (bin||key==='all'||key==='dup'&&level(d.id)<=1||key==='linked'&&level(d.id)<99||
+  (bin||key==='all'||key==='muted'||key==='dup'&&level(d.id)<=1||key==='linked'&&level(d.id)<99||
    key==='draft'&&d.venue==='稿件'||key==='text'&&/摘要|CAJ|OCR/.test(d.reason)||
    key==='publication'&&/刊会|年份|冲突/.test(d.reason)))
    .sort((a,b)=>bin?b.removed.localeCompare(a.removed):level(a.id)-level(b.id)||a.id-b.id)
@@ -548,7 +566,7 @@ function draw(){
 }
 function mode(trash,id=0,restore=false){
  Desk.route(trash?'trash':id?'paper='+id:'',restore);
- bin=trash;current=id;edited=false;$('query').value='';$('filter').value='all';$('filter').hidden=bin;$('rescan').hidden=bin;
+ bin=trash;current=id;edited=false;$('query').value='';$('filter').value=(!bin&&docs.get(id)?.muted)?'muted':'all';$('filter').hidden=bin;$('rescan').hidden=bin;
  $('title').textContent=bin?'论文回收站':'逐篇核对';
  $('backlog').setAttribute('aria-pressed',String(!bin));$('trash').setAttribute('aria-pressed',String(bin));draw()
 }
@@ -561,14 +579,15 @@ async function update(full=false,id=0,keep=false){
    links.get(a).push({...p,other:b})
  }
  for(const rel of links.values())rel.sort((x,y)=>x.level-y.level||x.other-y.other);
- const pending=data.rows.filter(d=>!d.deleted&&d.status==='待确认'),recycled=data.rows.filter(d=>d.deleted);
+ const pending=data.rows.filter(d=>!d.deleted&&!d.muted&&d.status==='待确认'),recycled=data.rows.filter(d=>d.deleted);
+ const mutedCount=data.rows.filter(d=>d.muted).length;
  const n=f=>pending.filter(f).length,likely=n(d=>level(d.id)<=1),pairs=data.pairs.filter(p=>p.level<=1).length;
  $('backlog').textContent='待确认 '+pending.length;$('trash').textContent='回收站 '+recycled.length;
  $('counts').textContent='比对 '+data.checked+' 份原件　·　疑似重复 '+pairs+' 对　·　'+n(d=>level(d.id)<99)+' 份待确认有相关版本'+(data.unavailable.length?'　·　'+data.unavailable.length+' 份需检查文件':'');
  const before=$('filter').value;
  $('filter').replaceChildren(new Option('全部待确认 · '+pending.length,'all'),new Option('疑似重复 · '+likely,'dup'),
    new Option('有相关版本 · '+n(d=>level(d.id)<99),'linked'),new Option('刊会或年份 · '+n(d=>/刊会|年份|冲突/.test(d.reason)),'publication'),
-   new Option('摘要或文字 · '+n(d=>/摘要|OCR|CAJ/.test(d.reason)),'text'),new Option('稿件 · '+n(d=>d.venue==='稿件'),'draft'));
+   new Option('摘要或文字 · '+n(d=>/摘要|OCR|CAJ/.test(d.reason)),'text'),new Option('稿件 · '+n(d=>d.venue==='稿件'),'draft'),new Option('已关闭提醒 · '+mutedCount,'muted'));
  if(keep){$('filter').value=before;current=id;edited=false;draw();Desk.route(bin?'trash':'',true)}
  else mode(args.has('trash'),id,true)
 }

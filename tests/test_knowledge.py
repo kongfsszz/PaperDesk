@@ -23,7 +23,7 @@ class LibraryTest(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory(prefix="paperdesk-kb-")
         self.addCleanup(self.tmp.cleanup)
-        self.base=Path(self.tmp.name)
+        self.base=Path(self.tmp.name).resolve()
         self.app=Archive(self.base)
         self.addCleanup(self.app.db.close)
         self.pdf=self.app.inbox/'unknown-name.pdf'
@@ -93,6 +93,24 @@ class LibraryTest(unittest.TestCase):
             receive()
             self.assertTrue(library('health')['health']['errors'][0]['supplement'])
             self.assertEqual(library('inbox-preview',name=name),source)
+            self.assertEqual(library('inbox-path',name=name)['path'],str(supplement))
+            issue=library('health')['health']['errors'][0]
+            pref=dict(name=name,key=issue['reminderKey'])
+            library('reminder',**pref,muted=True)
+            receive()
+            health=library('health')['health']
+            self.assertEqual((health['waiting'],health['errors']),(0,[]))
+            self.assertEqual(health['mutedInbox'][0]['name'],name)
+            self.assertEqual(supplement.read_bytes(),source)
+            library('reminder',**pref,muted=False)
+            receive()
+            self.assertEqual(library('health')['health']['waiting'],1)
+            library('reminder',**pref,muted=True)
+            changed=supplement.stat().st_mtime_ns+2_000_000_000
+            os.utime(supplement,ns=(changed,changed))
+            receive()
+            self.assertEqual(library('health')['health']['errors'][0]['name'],name)
+            with self.assertRaises(Problem):library('reminder',**pref,muted=True)
             with self.assertRaises(Problem):library('inbox-preview',name='../example.pdf')
             with patch('explorer_window.show') as show:
                 library('inbox-show',name=name)
@@ -106,6 +124,8 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual((self.base/result['path']).parent,path.parent/'补充材料')
             self.assertFalse(supplement.exists())
             self.assertEqual(library('supplement-open',rid=1,digest=plan['digest']),source)
+            self.assertEqual(library('supplement-path',rid=1,digest=plan['digest'])['path'],str(self.base/result['path']))
+            with self.assertRaises(Problem):library('supplement-path',rid=1,digest='stale')
             with patch('explorer_window.show') as show:
                 with self.assertRaises(Problem):library('supplement-show',rid=1,digest='changed')
                 with self.assertRaises(Problem):library('show-original',rid=True)
@@ -122,6 +142,9 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(plan['keepId'],1)
         copy=self.base/plan['path']
         with patch('explorer_window.show') as show:
+            self.assertEqual(library('original-path',rid=1,path=str(copy))['path'],str(path))
+            self.assertEqual(library('original-path',rid=2)['path'],str(copy))
+            with self.assertRaises(Problem):library('original-path',rid=False)
             library('show-original',rid=1,path=str(copy))
             show.assert_called_once_with(path,select=True)
             show.reset_mock()

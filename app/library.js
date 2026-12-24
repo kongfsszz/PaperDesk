@@ -120,22 +120,42 @@ async function attachSupplement(name){
   fileNotice(saved.warning||'已关联文献 '+plan.id+'。在论文库搜索补充材料的文件名即可找到主论文。')
  })
 }
-let lastIssues='';
+let lastIssues='',lastMuted='';
+const mutedInbox=make('details',undefined,'muted-inbox');
+mutedInbox.hidden=true;$('errors').after(mutedInbox);
+const isMuted=r=>r.status==='待确认'&&!!r.reminderKey&&window.libraryHealth?.mutedKeys?.includes(r.reminderKey);
+const inTab=(r,key)=>key==='全部'||(isMuted(r)?key==='已关闭提醒':key===r.status);
+function reminderButton(entry,muted,cls=''){
+ const target=entry.id?{rid:entry.id}:{name:entry.name};
+ const toggle=fileButton(muted?'恢复提醒':'不再提醒',async()=>{
+  await Desk.library({op:'reminder',...target,key:entry.reminderKey,muted:!muted});
+  window.libraryHealth=(await Desk.library({op:'health'})).health;
+  updateHealth()
+ },cls);
+ toggle.title=muted?'重新列入待办':entry.id?'保留原件和检索状态，移出待办和后续一键审核':'文件留在收件箱，不再提醒，文件变化后会重新识别';
+ return toggle
+}
 function inboxIssues(h){
  const box=$('errors'),issues=h?.errors||[],enabled=!!h?.fileActions&&!Desk.file;
- const key=JSON.stringify([issues,enabled]);
+ const quiet=h?.mutedInbox||[];
+ const key=JSON.stringify([issues,quiet,enabled]);
  if(key===lastIssues)return;
  lastIssues=key;box.hidden=!issues.length;box.replaceChildren();
- for(const e of issues){
+ mutedInbox.hidden=!quiet.length;
+ mutedInbox.replaceChildren(make('summary','已关闭提醒 · '+quiet.length+' 份'));
+ for(const e of [...issues,...quiet]){
+  const muted=quiet.includes(e);
   const row=make('div',undefined,'inbox-issue'),body=make('div'),tools=make('div',undefined,'controls');
-  body.append(make('b',e.supplement?'待关联的补充材料':'收件箱待处理'),make('div',e.name),
-    make('div',e.supplement?'文件仍在收件箱，尚未关联主论文。':e.error+'。文件未入库，仍在收件箱。'));
+  body.append(make('b',muted?'已关闭提醒':e.supplement?'待关联的补充材料':'收件箱待处理'),make('div',e.name),
+    make('div',muted?'原件仍在收件箱，文件变化或恢复提醒后重新检查。':e.supplement?'文件仍在收件箱，尚未关联主论文。':e.error+'。文件未入库，仍在收件箱。'));
   if(enabled){
-   tools.append(fileButton('打开文件所在位置',()=>Desk.locateFile({source:'inbox-preview',name:e.name})));
+   const source={source:'inbox-preview',name:e.name};
+   tools.append(fileButton('打开文件所在位置',()=>Desk.locateFile(source)),Desk.pathButton(source));
    if(/\.pdf$/i.test(e.name))tools.append(fileButton('查看 PDF',()=>localPdf({op:'inbox-preview',name:e.name})));
-   if(e.supplement)tools.append(fileButton('关联主论文',()=>attachSupplement(e.name),'pri'))
+   if(e.supplement)tools.append(fileButton('关联主论文',()=>attachSupplement(e.name),'pri'));
+   if(e.reminderKey)tools.append(reminderButton(e,muted))
   }else if(!Desk.file)body.append(make('div','重新启动 PaperDesk 后可在此定位文件。'));
-  row.append(body,tools);box.append(row)
+  row.append(body,tools);(muted?mutedInbox:box).append(row)
  }
 }
 function updateHealth(){
@@ -148,7 +168,12 @@ function updateHealth(){
  }
  $('live').className=ok?'on':'';
  $('live').textContent=ok?(h.inference?'● 模型正在分析论文':'● 正在监测 · '+h.waiting+' 个待处理'):'○ 监测未运行';
- inboxIssues(h)
+ inboxIssues(h);
+ const muted=JSON.stringify(h?.mutedKeys||[]);
+ if(lastMuted&&lastMuted!==muted&&stamp&&!sample){
+  if(home)homePapers();else draw()
+ }
+ lastMuted=muted
 }
 const fields=['query','origin','topic','venue','year'];
 function setup(saved=null){
@@ -184,8 +209,10 @@ function draw(){
  history.replaceState({tab,sample,fields:Object.fromEntries(fields.map(id=>[id,$(id).value])),fulltext:!!pageHits},'');
  let data=sample?demos:src,q=$('query').value.toLowerCase().trim();
  const tabs=$('tabs');tabs.replaceChildren();
- for(const key of ['全部','已归档','待确认','重复下载']){
-  const n=data.filter(r=>key==='全部'||r.status===key).length;
+ const groups=['全部','已归档','待确认','重复下载'];
+ if(!sample&&(tab==='已关闭提醒'||data.some(isMuted)))groups.push('已关闭提醒');
+ for(const key of groups){
+  const n=data.filter(r=>inTab(r,key)).length;
   const btn=make('button',key+' '+n);
   btn.setAttribute('aria-pressed',String(key===tab));btn.onclick=()=>{
    if(tab===key)return;
@@ -196,7 +223,7 @@ function draw(){
   const next=internal('逐篇核对与查重','review');next.className='action';tabs.append(next)
  }
  if(tab==='重复下载'&&!sample)tabs.append(internal('查看回收站','review','#trash'));
- const rows=data.filter(r=>(tab==='全部'||tab===r.status)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ const rows=data.filter(r=>inTab(r,tab)&&['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认'))&&(!$('origin').value||sourceList(r).includes($('origin').value))&&(pageHits?pageHits.has(r.id):[r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
  $('hits').textContent=(pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
  const list=$('list');list.replaceChildren();count=0;
  if(!rows.length){
@@ -255,9 +282,9 @@ function draw(){
    if(r.models?.length)d.append(make('p','模型　'+r.models.join(' · ')));
    if(r.archiveMode==='rules')d.append(make('p','分类方式　本地关键词规则 · 保留原文标题'));
    d.append(make('p','来源　'+sourceList(r).join('、')));
-   if(open&&!Desk.file)group.append(fileButton('打开文件所在位置',()=>Desk.locateFile({rid:r.id}),'original-link'));
+   if(open&&!Desk.file)group.append(fileButton('打开文件所在位置',()=>Desk.locateFile({rid:r.id}),'original-link'),Desk.pathButton({rid:r.id},'original-link'));
    group.append(d);body.append(group);
-   info.append(make('span',r.status,'label'+(r.status==='已归档'?'':' pending')),make('div','收件 '+r.date),make('div',sourceList(r).join(' / ')));
+   info.append(make('span',isMuted(r)?'待确认 · 已关闭提醒':r.status,'label'+(r.status==='已归档'?'':' pending')),make('div','收件 '+r.date),make('div',sourceList(r).join(' / ')));
    if(!sample&&r.status==='重复下载'){
     const kept=src.find(x=>x.path===r.same&&x.status!=='重复下载');
     if(kept?.exists)group.prepend(original('查看保留件 · 文献 '+kept.id+' ↗',kept));
@@ -266,7 +293,8 @@ function draw(){
     }else info.append(make('p','请启动新版工作台后处理副本。','muted'))
    }else if(!sample){
     if(r.status==='待确认'){
-     const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink)
+     const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink);
+     if(!Desk.file&&r.reminderKey)info.append(make('br'),reminderButton(r,!!isMuted(r),'original-link'))
     }
     const study=internal('深读与参数','find','#paper='+r.id);if(r.status!=='待确认')study.className='action';info.append(study)
     if(r.status==='已归档')info.append(make('br'),internal('阅读与笔记','writing','#notes&rid='+r.id))
@@ -352,7 +380,7 @@ function homeHealth(h,ok){
 }
 function homePapers(){
  const papers=src.filter(r=>r.status==='已归档').sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||b.id-a.id);
- const count=src.filter(r=>r.status==='待确认').length;
+ const count=src.filter(r=>inTab(r,'待确认')).length;
  const pages=papers.reduce((n,p)=>n+(Number(p.indexedPages)||0),0);
  $('homeStat').textContent='已归档 '+papers.length.toLocaleString('zh-CN')+' 篇文献　·　'+pages.toLocaleString('zh-CN')+' 页可检索正文';
  $('homeCount').textContent=count+' 篇';$('homeCount').classList.toggle('attention',count>0);

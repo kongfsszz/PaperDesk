@@ -247,6 +247,7 @@ click('zoom',()=>{const big=$('canvas').classList.toggle('large');val('zoom',big
 click('textMode',()=>{asText=!asText;return renderPage()});
 click('openOriginal',()=>Desk.openOriginal(paper.id,page,paper.zh||paper.title));
 click('locateOriginal',()=>Desk.locateFile({rid:paper.id},$('locateOriginal')));
+let copyOriginal;
 function selectedText(){
  const s=getSelection();
  if(!s.rangeCount||!$('pageText').contains(s.anchorNode)||!$('pageText').contains(s.focusNode)||!s.toString().trim())throw Error('请在左侧原文中选中一段文字。');
@@ -545,6 +546,8 @@ async function openView(view,params={},restore=false){
   for(const [k,id] of [['write','tabWrite'],['notes','tabNotes']]){
    $(id).setAttribute('aria-pressed',String(mode===k))
   }
+  copyOriginal?.remove();
+  $('locateOriginal').disabled=$('openOriginal').disabled=$('exportNotes').disabled=true;
   show('write',mode==='write');show('notes',mode==='notes');
   show('reader',mode==='notes');show('scope',mode==='notes');show('kind',mode==='write');
   $('layout').classList.toggle('reading',mode==='notes');
@@ -572,6 +575,10 @@ async function openView(view,params={},restore=false){
    paper=byId||(!params.rid&&catalog.papers[0]);
    $('findPaper').value='';listPapers();show('noPaper',!paper);
    $('locateOriginal').disabled=$('openOriginal').disabled=$('exportNotes').disabled=!paper;
+   if(paper){
+    copyOriginal=Desk.pathButton({rid:paper.id});
+    $('locateOriginal').after(copyOriginal)
+   }
    if(!paper){val('noPaper',params.rid?'这篇论文暂时无法打开，请核对归档状态或另选论文。':'请先在论文库中归档一篇论文。');route(restore);return}
    paper.pages=Math.max(1,+paper.pages||paper.indexed||1);
    page=Math.min(paper.pages,Math.max(1,Math.trunc(+params.n)||1));

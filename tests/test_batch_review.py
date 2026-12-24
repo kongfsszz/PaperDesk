@@ -48,6 +48,28 @@ class BatchTest(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline)
             time.sleep(.01)
 
+    def test_mute_hides_from_batch_without_changing_review(self):
+        from library_view import dispatch
+        from paper_review import queue
+        items=self.items()
+        row=next(d for d in queue(self.state)['rows'] if d['id']==1)
+        prefs=dict(op='reminder',rid=1,key=row['reminderKey'],muted=True)
+        with self.assertRaises(Problem):dispatch(self.state,dict(prefs,key='stale'))
+        dispatch(self.state,prefs)
+        after=next(d for d in queue(self.state)['rows'] if d['id']==1)
+        self.assertTrue(after['muted'])
+        self.assertEqual(after['rev'],row['rev'])
+        self.assertEqual(after['status'],'待确认')
+        self.assertEqual(self.items(),items)
+        with patch('review_assist.inspect_pending',side_effect=self.worker):
+            self.submit(items)
+            self.finish()
+            self.assertEqual(self.calls,[2,3])
+            dispatch(self.state,dict(prefs,muted=False))
+            self.submit(items)
+            self.finish()
+            self.assertEqual(self.calls,[2,3,1])
+
     def test_large_batch_reentry_and_poll(self):
         with closing(sqlite3.connect(self.state/'目录.sqlite3')) as db, db:
             for n in range(4, 98):

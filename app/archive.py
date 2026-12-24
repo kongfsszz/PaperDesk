@@ -1,5 +1,6 @@
 """本机论文收件箱。只处理本程序旁边 00_收件箱 内的直接子文件。"""
 import argparse
+import reminder_prefs
 from contextlib import contextmanager
 import hashlib
 import html
@@ -187,6 +188,7 @@ class Archive:
         self.db.execute('CREATE INDEX IF NOT EXISTS fingerprints ON records(digest)')
         self.seen={}
         self.errors={}
+        self.muted_inbox=[]
         self.revision=0
         self.dirty=True
         self.recover()
@@ -235,8 +237,10 @@ class Archive:
         sources={}
         for rid,source in self.db.execute('SELECT DISTINCT record,source FROM locations'):
             sources.setdefault(rid,[]).append(source)
-        for rid,rel,raw in self.db.execute('SELECT id,path,info FROM records WHERE pending=0 ORDER BY id DESC'):
+        for rid,rel,raw,digest in self.db.execute('SELECT id,path,info,digest FROM records WHERE pending=0 ORDER BY id DESC'):
             item=json.loads(raw)
+            if item.get('status')=='待确认':
+                item['reminderKey']=reminder_prefs.paper_key(rid,digest)
             item.update(id=rid,path=rel,exists=(self.root/rel).is_file(),sources=sources.get(rid,[]),indexedPages=counts.get(rid,0),volume=(rid-1)//18)
             rows.append(item)
         save_js(self.state/'目录.js','libraryRows',rows)
@@ -282,13 +286,17 @@ class Archive:
                                                        tray=bool(active and self.tray and self.tray.registered),
                                                        archiveMode=self.mode,
                                                        notice=self.latest if self.latest and time.time()-self.latest['when']<25 else None,
-                                                       errors=[dict(name=k,error=v) for k,v in self.errors.items()]))
+                                                       mutedInbox=self.muted_inbox,
+                                                       errors=[dict(name=k,error=v,reminderKey=reminder_prefs.inbox_key(k,self.seen[self.inbox/k][0])
+                                                                    if self.inbox/k in self.seen else '') for k,v in self.errors.items()]))
 
     def scan(self, stable=6):
         self.checkdir(self.inbox)
         now=time.monotonic()
         found={}
         problems={}
+        hidden=[]
+        preferences=None
         for p in sorted(self.inbox.iterdir()):
             if (self.state/'停止监测.flag').exists():break
             if p.suffix.lower() not in ('.pdf','.caj') or p.name.startswith(('~','.')): continue
@@ -296,6 +304,11 @@ class Archive:
             try:
                 if not regular(p): continue
                 snap=snapshot(p)
+                if preferences is None:preferences=reminder_prefs.muted(self.state)
+                key=reminder_prefs.inbox_key(p.name,snap)
+                if key in preferences:
+                    hidden.append(dict(name=p.name,reminderKey=key))
+                    continue
                 last=self.seen.get(p)
                 if not last or last[0]!=snap:
                     found[p]=(snap,now)
@@ -308,6 +321,11 @@ class Archive:
                 if self.tray:self.tray.update(working=True)
                 with catalog_write(self.root,skip_busy=True) as acquired:
                     if not acquired:continue
+                    # A click can arrive while the scanner is waiting for the catalog lock.
+                    if key in reminder_prefs.muted(self.state):
+                        hidden.append(dict(name=p.name,reminderKey=key))
+                        found.pop(p,None)
+                        continue
                     self.last_record=None
                     status=self.import_one(p,snap)
                     found.pop(p,None)
@@ -331,6 +349,7 @@ class Archive:
                 if p in found: found[p]=(found[p][0],now)
                 problems[p.name]=str(exc)[:160]
                 print('保留在收件箱',p.name,problems[p.name],flush=True)
+        self.muted_inbox=hidden
         self.errors=problems
         self.seen=found
         self.received={p:s for p,s in self.received.items() if p in found}

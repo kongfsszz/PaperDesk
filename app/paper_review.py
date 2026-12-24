@@ -45,7 +45,14 @@ def queue(state,full=False):
         for rid,source in db.execute('SELECT record,source FROM locations ORDER BY record'):
             places.setdefault(rid,[]).append(source)
     related={p[k] for p in audit['pairs'].values() for k in ('a','b')}
+    from reminder_prefs import muted,paper_key
+    hidden=muted(state)
     selected=[public(d,places.get(i,[])) for i,d in docs.items() if is_wait(d) or d['pending']==2 or i in related]
+    for item in selected:
+        doc=docs[item['id']]
+        if is_wait(doc):
+            key=paper_key(doc['id'],doc['digest'])
+            item.update(reminderKey=key,muted=key in hidden)
     from topic_rules import catalog
     from providers import Store
     store=Store(state)

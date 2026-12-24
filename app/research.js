@@ -29,8 +29,8 @@ function docTitle(doc){
  if(doc.zh&&doc.zh!==doc.title)a.append(el('p',doc.title,'original'));
  return a
 }
-function locateButton(p){
- return button('打开文件所在位置',b=>Desk.locateFile({rid:p.id},b))
+function fileButtons(p){
+ return [button('打开文件所在位置',b=>Desk.locateFile({rid:p.id},b)),Desk.pathButton({rid:p.id})]
 }
 function openPDF(p,n){
  return Desk.openOriginal(p.id,n||1,p.zh||p.title)
@@ -51,7 +51,7 @@ function refs(h){
  const p=h.paper||all.list.find(d=>d.id===h.rid),a=el('div',undefined,'refrow');
  const b=el('div',undefined,'actions');
  b.append(button('本页笔记',()=>{location.href=Desk.url('writing')+'#notes&rid='+p.id+'&n='+h.page}));
- b.append(button('第 '+h.page+' 页上下文',()=>page(h)),button('查看原文',()=>openPDF(p,h.page)),locateButton(p),button('复制引文与出处',async t=>{
+ b.append(button('第 '+h.page+' 页上下文',()=>page(h)),button('查看原文',()=>openPDF(p,h.page)),...fileButtons(p),button('复制引文与出处',async t=>{
    try{await navigator.clipboard.writeText(sourceText(h));t.textContent='已复制'}catch{const x=el('textarea');x.value=sourceText(h);show('复制引文').append(x);x.select()}
  }));
  a.append(el('span',(h.ref?'['+h.ref+']　':'')+h.tag+' · '+p.format+' 第 '+h.page+' 页','small'),b);return a
@@ -129,7 +129,7 @@ async function read(id){
  $('status').textContent='正在读取本机原文…';
  const v=await api({op:'card',rid:id});if(seq!==n)return;
  const p=v.paper;
- $('status').replaceChildren(button('← 论文列表',()=>readList(),'minor'),button('阅读与笔记',()=>{location.href=Desk.url('writing')+'#notes&rid='+p.id}),locateButton(p),document.createTextNode('　已索引 '+p.indexed+' 个文件页'));
+ $('status').replaceChildren(button('← 论文列表',()=>readList(),'minor'),button('阅读与笔记',()=>{location.href=Desk.url('writing')+'#notes&rid='+p.id}),...fileButtons(p),document.createTextNode('　已索引 '+p.indexed+' 个文件页'));
  $('model').hidden=p.indexed<2;$('model').textContent=v.analysis?'重新生成中文深读':'生成 AI 中文深读';
  const a=el('section',undefined,'panel');a.append(docTitle(p));
  if(v.summary)a.append(el('p',(v.basis?'AI 概述 · '+v.basis+'　':'AI 摘要概述　')+v.summary,'review'));

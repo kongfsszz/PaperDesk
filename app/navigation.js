@@ -49,16 +49,49 @@ const Desk=(()=>{
   }
   return binary?response.blob():response.json()
  }
- async function locateFile({rid,source='original',name,digest},button){
+ function fileAction({rid,source='original',name,digest},copy=false){
   if(file)throw Error('请从 PaperDesk 托盘打开工作台后再定位文件。');
+  if(source==='inbox-preview')return library({op:copy?'inbox-path':'inbox-show',name});
+  if(source==='supplement-open')return library({op:copy?'supplement-path':'supplement-show',rid,digest});
+  if(source!=='original')throw Error('无法定位此来源的文件。');
+  return library({op:copy?'original-path':'show-original',rid})
+ }
+ async function locateFile(source,button){
   if(button?.disabled)return;
   if(button)button.disabled=true;
-  try{
-   if(source==='inbox-preview')return await library({op:'inbox-show',name});
-   if(source==='supplement-open')return await library({op:'supplement-show',rid,digest});
-   if(source!=='original')throw Error('无法定位此来源的文件。');
-   return await library({op:'show-original',rid})
-  }finally{if(button)button.disabled=false}
+  try{return await fileAction(source)}finally{if(button)button.disabled=false}
+ }
+ function pathMessage(message,path){
+  const dialog=make('dialog','pd-path-message',''),close=make('button','','关闭');
+  dialog.setAttribute('aria-label','复制文件路径');
+  dialog.append(make('p','',message));
+  if(path){
+   const field=make('input','','');field.readOnly=true;field.value=path;
+   field.setAttribute('aria-label','文件完整路径');dialog.append(field)
+  }
+  close.type='button';close.onclick=()=>dialog.close();
+  dialog.append(close);dialog.onclose=()=>dialog.remove();
+  document.body.append(dialog);dialog.showModal();dialog.querySelector('input')?.select()
+ }
+ function pathButton(source,cls=''){
+  const label='复制文件路径',b=make('button',cls,label);
+  b.type='button';b.hidden=file;b.title='复制包含文件名的本机完整路径，可直接粘贴给 Codex';
+  b.setAttribute('aria-live','polite');
+  let timer;
+  b.onclick=async()=>{
+   clearTimeout(timer);b.textContent=label;b.disabled=true;
+   try{
+    const {path}=await fileAction(source,true);
+    if(!b.isConnected)return;
+    if(!path)throw Error('当前文件路径不可用，请刷新后再试。');
+    try{await navigator.clipboard.writeText(path)}
+    catch{pathMessage('浏览器未允许自动复制，按 Ctrl+C 复制选中的路径。',path);return}
+    b.textContent='路径已复制';
+    timer=setTimeout(()=>{b.textContent=label},1600)
+   }catch(e){if(b.isConnected)pathMessage(e.message||'无法读取文件路径，请刷新后再试。')}
+   finally{b.disabled=false}
+  };
+  return b
  }
  function openOriginal(rid,page=1,title=''){
   return preview({rid},page,title||'文献 '+rid)
@@ -240,7 +273,7 @@ const Desk=(()=>{
    if(launch?.isConnected)launch.focus({preventScroll:true});
    window.scrollTo(...previous)
   };
-  controls();nav.append(prev,field,total,next,zoom,mode,locate);bar.append(name,nav,close);
+  controls();nav.append(prev,field,total,next,zoom,mode,locate,pathButton(source));bar.append(name,nav,close);
   stage.append(status);dlg.append(bar,problem,stage);
   document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
   if(file){status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return}
@@ -269,5 +302,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,locateFile,folder,nav}
+ return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav}
 })();

@@ -21,7 +21,7 @@ def inbox_file(state, name):
     check(isinstance(name,str) and name and Path(name).name==name and ':' not in name and
           not name.startswith(('.','~')) and Path(name).suffix.lower() in ('.pdf','.caj'), '收件箱文件名无效。')
     health=read_snapshot(state/'状态.js','libraryHealth',{})
-    check(any(e.get('name')==name for e in health.get('errors',[])), '提示已更新，请刷新收件箱。')
+    check(any(e.get('name')==name for e in health.get('errors',[])+health.get('mutedInbox',[])), '提示已更新，请刷新收件箱。')
     path=state.parent/'00_收件箱'/name
     check(path.is_file() and path.resolve()==path and regular(path),'文件已移走或不可用，请刷新收件箱。')
     return path
@@ -110,7 +110,7 @@ def attach(state,data):
 
 def dispatch(state,data):
     op=data['op']
-    if op in ('supplement-open','supplement-show'):
+    if op in ('supplement-open','supplement-show','supplement-path'):
         check(type(data.get('rid')) is int and data['rid']>0,'请先选择补充材料所属的论文。')
         with closing(get_db(state)) as db:
             doc=records(db).get(data.get('rid'))
@@ -121,6 +121,8 @@ def dispatch(state,data):
         path=valid_path(state.parent,dict(path=item['path'],m=doc['m']))
         check(path.parent==main.parent/'补充材料' and path.suffix.lower()=='.pdf' and fingerprint(path)==item['digest'],
               '补充材料内容或位置已变动。')
+        if op=='supplement-path':
+            return dict(path=str(path)),JSON
         if op=='supplement-show':
             explorer_window.show(path,select=True)
             return dict(opened=True),JSON
@@ -128,6 +130,8 @@ def dispatch(state,data):
     if op=='supplement-attach':
         return attach(state,data),JSON
     path=inbox_file(state,data.get('name'))
+    if op=='inbox-path':
+        return dict(path=str(path)),JSON
     if op=='inbox-show':
         explorer_window.show(path,select=True)
         return dict(opened=True),JSON
