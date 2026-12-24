@@ -131,7 +131,7 @@ function inboxIssues(h){
   body.append(make('b',e.supplement?'待关联的补充材料':'收件箱待处理'),make('div',e.name),
     make('div',e.supplement?'文件仍在收件箱，尚未关联主论文。':e.error+'。文件未入库，仍在收件箱。'));
   if(enabled){
-   tools.append(fileButton('定位文件',()=>Desk.library({op:'inbox-show',name:e.name})));
+   tools.append(fileButton('打开文件所在位置',()=>Desk.locateFile({source:'inbox-preview',name:e.name})));
    if(/\.pdf$/i.test(e.name))tools.append(fileButton('查看 PDF',()=>localPdf({op:'inbox-preview',name:e.name})));
    if(e.supplement)tools.append(fileButton('关联主论文',()=>attachSupplement(e.name),'pri'))
   }else if(!Desk.file)body.append(make('div','重新启动 PaperDesk 后可在此定位文件。'));
@@ -255,6 +255,7 @@ function draw(){
    if(r.models?.length)d.append(make('p','模型　'+r.models.join(' · ')));
    if(r.archiveMode==='rules')d.append(make('p','分类方式　本地关键词规则 · 保留原文标题'));
    d.append(make('p','来源　'+sourceList(r).join('、')));
+   if(open&&!Desk.file)group.append(fileButton('打开文件所在位置',()=>Desk.locateFile({rid:r.id}),'original-link'));
    group.append(d);body.append(group);
    info.append(make('span',r.status,'label'+(r.status==='已归档'?'':' pending')),make('div','收件 '+r.date),make('div',sourceList(r).join(' / ')));
    if(!sample&&r.status==='重复下载'){

@@ -49,6 +49,17 @@ const Desk=(()=>{
   }
   return binary?response.blob():response.json()
  }
+ async function locateFile({rid,source='original',name,digest},button){
+  if(file)throw Error('请从 PaperDesk 托盘打开工作台后再定位文件。');
+  if(button?.disabled)return;
+  if(button)button.disabled=true;
+  try{
+   if(source==='inbox-preview')return await library({op:'inbox-show',name});
+   if(source==='supplement-open')return await library({op:'supplement-show',rid,digest});
+   if(source!=='original')throw Error('无法定位此来源的文件。');
+   return await library({op:'show-original',rid})
+  }finally{if(button)button.disabled=false}
+ }
  function openOriginal(rid,page=1,title=''){
   return preview({rid},page,title||'文献 '+rid)
  }
@@ -77,6 +88,14 @@ const Desk=(()=>{
    stage.scrollLeft=0;
    for(const [i,data] of loaded)paint(i,data)
   }));
+  const problem=make('div','pd-reader-problem','');
+  problem.setAttribute('role','alert');problem.hidden=true;
+  const locate=action('打开文件所在位置',async()=>{
+   problem.hidden=true;
+   try{await locateFile(source,locate)}
+   catch(e){problem.textContent=e.message||'无法定位文件，请刷新后再试。';problem.hidden=false}
+  });
+  locate.hidden=file;
   const close=action('关闭',()=>dlg.close());
   close.autofocus=true;
   function controls(){
@@ -221,8 +240,8 @@ const Desk=(()=>{
    if(launch?.isConnected)launch.focus({preventScroll:true});
    window.scrollTo(...previous)
   };
-  controls();nav.append(prev,field,total,next,zoom,mode);bar.append(name,nav,close);
-  stage.append(status);dlg.append(bar,stage);
+  controls();nav.append(prev,field,total,next,zoom,mode,locate);bar.append(name,nav,close);
+  stage.append(status);dlg.append(bar,problem,stage);
   document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
   if(file){status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return}
   stage.addEventListener('scroll',schedule,{passive:true});resize.observe(stage);
@@ -250,5 +269,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,folder,nav}
+ return {active,route,listen,initial,ticket,file,url,library,openOriginal,preview,locateFile,folder,nav}
 })();

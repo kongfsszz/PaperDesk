@@ -69,6 +69,7 @@ dialog.pd-reader::backdrop{background:#081828a6}
 .pd-reader-page.pd-words .pd-reader-sheet:empty,.pd-reader-sheet.pd-text-only:empty{height:var(--text-height,70vh)}
 .pd-reader-page .pd-reader-text{padding:20px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--pd-surface);color:var(--pd-ink);max-width:920px;margin:auto;font:16px/1.85 "Segoe UI","Microsoft YaHei UI",sans-serif}
 .pd-reader-page .pd-reader-state{margin:10px 0;text-align:center;color:var(--pd-muted)}
+.pd-reader-problem{padding:8px 16px;background:var(--pd-errorSoft);color:var(--pd-error);font-size:14px}
 .pd-reader [hidden]{display:none!important}
 @media(max-width:760px){
  .pd-reader-bar{padding:8px 10px;gap:6px}

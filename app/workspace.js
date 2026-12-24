@@ -246,6 +246,7 @@ $('number').onkeydown=e=>{if(e.key==='Enter')$('number').blur()};
 click('zoom',()=>{const big=$('canvas').classList.toggle('large');val('zoom',big?'适合宽度':'放大')});
 click('textMode',()=>{asText=!asText;return renderPage()});
 click('openOriginal',()=>Desk.openOriginal(paper.id,page,paper.zh||paper.title));
+click('locateOriginal',()=>Desk.locateFile({rid:paper.id},$('locateOriginal')));
 function selectedText(){
  const s=getSelection();
  if(!s.rangeCount||!$('pageText').contains(s.anchorNode)||!$('pageText').contains(s.focusNode)||!s.toString().trim())throw Error('请在左侧原文中选中一段文字。');
@@ -570,7 +571,7 @@ async function openView(view,params={},restore=false){
    const byId=catalog.papers.find(x=>x.id===+params.rid);
    paper=byId||(!params.rid&&catalog.papers[0]);
    $('findPaper').value='';listPapers();show('noPaper',!paper);
-   $('openOriginal').disabled=$('exportNotes').disabled=!paper;
+   $('locateOriginal').disabled=$('openOriginal').disabled=$('exportNotes').disabled=!paper;
    if(!paper){val('noPaper',params.rid?'这篇论文暂时无法打开，请核对归档状态或另选论文。':'请先在论文库中归档一篇论文。');route(restore);return}
    paper.pages=Math.max(1,+paper.pages||paper.indexed||1);
    page=Math.min(paper.pages,Math.max(1,Math.trunc(+params.n)||1));

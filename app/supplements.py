@@ -110,7 +110,8 @@ def attach(state,data):
 
 def dispatch(state,data):
     op=data['op']
-    if op=='supplement-open':
+    if op in ('supplement-open','supplement-show'):
+        check(type(data.get('rid')) is int and data['rid']>0,'请先选择补充材料所属的论文。')
         with closing(get_db(state)) as db:
             doc=records(db).get(data.get('rid'))
         check(doc and not doc['pending'] and doc['m'].get('status')=='已归档','主论文已变动，请刷新。')
@@ -120,6 +121,9 @@ def dispatch(state,data):
         path=valid_path(state.parent,dict(path=item['path'],m=doc['m']))
         check(path.parent==main.parent/'补充材料' and path.suffix.lower()=='.pdf' and fingerprint(path)==item['digest'],
               '补充材料内容或位置已变动。')
+        if op=='supplement-show':
+            explorer_window.show(path,select=True)
+            return dict(opened=True),JSON
         return path.read_bytes(),'application/pdf'
     if op=='supplement-attach':
         return attach(state,data),JSON

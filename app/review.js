@@ -432,7 +432,7 @@ function reader(){
  }
  const location=make('div',undefined,'row review-path');
  location.append(make('span','已存入　'+d.path.split('/').slice(0,-1).join(' / ')),
-   button('打开所在文件夹',()=>request({op:'folder',id:d.id,rev:d.rev}),'link'));
+   button('打开文件所在位置',b=>d.status==='待确认'?request({op:'folder',id:d.id,rev:d.rev}):Desk.locateFile({rid:d.id},b),'link'));
  box.append(location);
  const source=make('details'),srcLabel=make('summary','文件名、来源和识别依据');
  source.append(srcLabel,make('p',d.path),make('p','原名　'+d.original),make('p','来源　'+(d.sources.join('、')||d.source)+'　·　SHA-256 前缀 '+d.signature),make('p',d.basis),make('p',d.verified||d.extraction||''));box.append(source);

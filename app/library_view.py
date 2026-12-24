@@ -33,7 +33,7 @@ def open_folder(root, key):
     explorer_window.show(target)
 
 
-def original(state, rid):
+def catalog_file(state, rid):
     from paper_review import get_db
     from duplicate_review import valid_path
     if type(rid) is not int or rid <= 0:
@@ -44,11 +44,19 @@ def original(state, rid):
         raise Problem('原件已移出论文库，请刷新后再试。')
     try:
         path = valid_path(state.parent, {'path': row[0], 'm': json.loads(row[1])})
+        return path, row[2]
+    except (OSError, ValueError) as exc:
+        raise Problem('本地原件已移走或无法读取，请核对文件位置后重试。') from exc
+
+
+def original(state, rid):
+    path, expected = catalog_file(state, rid)
+    try:
         content = path.read_bytes()
         digest = hashlib.sha256(content).hexdigest()
     except (OSError, ValueError) as exc:
         raise Problem('本地原件已移走或无法读取，请核对文件位置后重试。') from exc
-    if digest != row[2]:
+    if digest != expected:
         raise Problem('原件已经变化，请核对后再打开。')
     return content, 'application/pdf' if path.suffix.lower() == '.pdf' else 'application/octet-stream'
 
@@ -59,11 +67,18 @@ def dispatch(state, data):
         if op in ('copy-check','copy-trash'):
             from paper_review import handle
             return handle(state, data), JSON
-        if op in ('inbox-show','inbox-preview','supplement-check','supplement-attach','supplement-open'):
+        if op in ('inbox-show','inbox-preview','supplement-check','supplement-attach','supplement-open','supplement-show'):
             from supplements import dispatch as supplements
             return supplements(state, data)
         if op == 'folder':
             open_folder(state.parent, data['key'])
+            return {'opened': True}, JSON
+        if op == 'show-original':
+            from source_probe import fingerprint
+            path, expected = catalog_file(state, data.get('rid'))
+            if fingerprint(path) != expected:
+                raise Problem('文件内容已变化，请先核对原件。')
+            explorer_window.show(path, select=True)
             return {'opened': True}, JSON
         if op == 'open-original':
             from original_reader import read_page
