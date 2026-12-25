@@ -110,9 +110,9 @@ function readList(loadMore=false){
  rememberFilters();
  const q=$('query').value.trim().toLowerCase();
  const topic=$('topic').value;
- const number=Desk.paperNumber(q,all.list);
+ const number=Desk.paperNumber(q,all.list),match=Desk.authorMatcher(q);
  const list=all.list.filter(d=>(!topic||d.topic===topic)&&
-  (number?String(d.id)===number:!q||[d.zh,d.title,d.doi,d.topic,d.venue].join(' ').toLowerCase().includes(q)));
+  (number?String(d.id)===number:!q||d.authors?.some(match)||[d.zh,d.title,d.doi,d.topic,d.venue].join(' ').toLowerCase().includes(q)));
  if(!q)list.sort((a,b)=>b.id-a.id);
  const k=loadMore?hits.length:0;
  if(!loadMore)clear();
@@ -203,7 +203,7 @@ function switchMode(next,go=true){
  const info={find:['跨论文检索','输入研究问题，例如论文采用了哪些实验方法？','检索证据',
     pretty(all.papers)+' 份文献　·　'+pretty(all.pages)+' 页正文　·　中英文关键词与领域同义词匹配'],
   values:['科研参数证据库','搜参数名称、原文关键词或数值','查找参数',pretty(all.params)+' 条候选　·　来自 '+all.paramPapers+' 份文献　·　同一数值可在多处出现'],
-  card:['论文深读','输入原题、中文题名、DOI 或文献编号','找论文',all.cards+' 份有分项摘录　·　'+(all.papers-all.cards)+' 份证据不足　·　中文深读按需生成']};
+  card:['论文深读','输入作者、题名、DOI 或文献编号','找论文',all.cards+' 份有分项摘录　·　'+(all.papers-all.cards)+' 份证据不足　·　中文深读按需生成']};
  const [h,ph,b,s]=info[mode];
  $('heading').textContent=h;$('sub').textContent=s;$('query').placeholder=ph;$('submit').textContent=b;
  $('versions').textContent='包含同题版本';

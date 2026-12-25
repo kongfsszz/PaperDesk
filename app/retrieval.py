@@ -142,10 +142,13 @@ def cite(db,p,s,doc=True):
     return out
 
 def overview(db):
+    from author_index import cached
+    authors=cached(db,attached=True)
     result=stats(db)
     papers=[]
     for x in db.execute('SELECT p.*,coalesce(n,0) AS n FROM papers p LEFT JOIN (select rid,count(*) AS n from measures group by rid) q ON p.id=q.rid ORDER BY p.id'):
         d=view(x)
+        d.update(authors.get(d['id'],{}))
         d.update(n=x['n'],sections=sum(bool(a) for a in json.loads(x['card']).values()))
         papers.append(d)
     result['list']=papers

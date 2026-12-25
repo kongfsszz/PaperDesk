@@ -36,6 +36,22 @@ const Desk=(()=>{
   const id=(marked?marked[1]:text).replace(/^0+(?=\d)/,'');
   return marked||items.some(item=>String(item.id)===id)?id:''
  }
+ // Match the words of a single byline name, independent of surname order and punctuation.
+ const nameTokens=value=>String(value).normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').match(/[\p{L}\p{N}]+/gu)||[];
+ function authorMatcher(query){
+  const words=nameTokens(query),han=/\p{Script=Han}/u.test(query),compact=words.join('');
+  return name=>{
+   if(!compact)return false;
+   const tokens=nameTokens(name);
+   if(han)return tokens.join('').includes(compact);
+   for(const word of words){
+    const index=tokens.indexOf(word);
+    if(index<0)return false;
+    tokens.splice(index,1)
+   }
+   return true
+  }
+ }
  function active(key){
   for(const item of nav.querySelectorAll('[data-section]')){
    if(item.dataset.section===key)item.setAttribute('aria-current','page');
@@ -311,5 +327,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,paperNumber,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav}
+ return {active,route,listen,paperNumber,authorMatcher,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav}
 })();

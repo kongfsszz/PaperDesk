@@ -175,7 +175,41 @@ function updateHealth(){
  }
  lastMuted=muted
 }
-const fields=['query','origin','topic','venue','year'];
+function showAuthors(body,r,match){
+ const names=r.authors;
+ if(!names?.length)return;
+ const row=make('div',undefined,'byline');
+ const source=r.authorSource||'题录';
+ const label=make('span','作者','author-label');
+ label.title='来源：'+source+'。自动提取的署名请以原文为准。';
+ row.append(label);
+ const selected=names.map(name=>match(name));
+ let expanded=false;
+ function render(){
+  row.replaceChildren(label);
+  let hidden=0;
+  names.forEach((name,i)=>{
+   if(!expanded&&i>=3&&!selected[i]){hidden++;return}
+   const b=make('button',name,selected[i]?'author-name matched':'author-name');
+   b.type='button';b.title='查看该作者的文献 · '+source;
+   b.onclick=()=>{
+    history.pushState(null,'');
+    $('scope').value='author';$('query').value=name;
+    clearPages();draw();$('query').focus();$('query').select()
+   };
+   row.append(b)
+  });
+  if(hidden||expanded){
+   const b=make('button',expanded?'收起':'另 '+hidden+' 人','author-more');
+   b.type='button';b.setAttribute('aria-expanded',String(expanded));
+   b.onclick=()=>{expanded=!expanded;render();row.lastChild.focus({preventScroll:true})};
+   row.append(b)
+  }
+ }
+ render();body.append(row)
+}
+const fields=['query','scope','origin','topic','venue','year'];
+const defaultPrompt=$('query').placeholder,authorPrompt='输入作者姓名，如 林晓 或 Mei Lin';
 function setup(saved=null){
  const data=sample?demos:src;
  clearPages();
@@ -223,24 +257,32 @@ function draw(){
   const next=internal('逐篇核对与查重','review');next.className='action';tabs.append(next)
  }
  if(tab==='重复下载'&&!sample)tabs.append(internal('查看回收站','review','#trash'));
- const number=pageHits?'':Desk.paperNumber(q,data);
+ const authorOnly=$('scope').value==='author',match=Desk.authorMatcher(q);
+ $('query').placeholder=authorOnly?authorPrompt:defaultPrompt;
+ $('scan').hidden=authorOnly;
+ const number=pageHits||authorOnly?'':Desk.paperNumber(q,data);
  const byNumber=number?data.find(r=>String(r.id)===number):null;
  const rows=data.filter(r=>{
   if(!inTab(r,tab)||!['topic','venue','year'].every(k=>!$(k).value||$(k).value===(r[k]||'未确认')))return false;
   if($('origin').value&&!sourceList(r).includes($('origin').value))return false;
   if(pageHits)return pageHits.has(r.id);
   if(number)return r===byNumber;
+  if(authorOnly)return q?!!r.authors?.some(match):!!r.authors?.length;
+  if(q&&r.authors?.some(match))return true;
   return [r.zh,r.title,r.original,r.venue,r.topic,r.year,r.summary,r.doi,r.abstract,...r.tags,...(r.supplements||[]).map(s=>s.name)].join(' ').toLowerCase().includes(q)
  }).sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
- $('hits').textContent=number?'按文献编号精确查找 · '+rows.length+' 条':
+ $('hits').textContent=authorOnly?(q?'作者匹配 ':'有署名 ')+rows.length+' 条　·　仅按已识别的署名查找，点击姓名可筛选':number?'按文献编号精确查找 · '+rows.length+' 条':
   (pageHits?'正文命中 ':'已显示 ')+rows.length+' 条　·　'+(pageHits?'每份最多展示 4 处，点击页码查看原文':'按收件日期排序');
  const list=$('list');list.replaceChildren();count=0;
  if(!rows.length){
   const el=make('div',undefined,'empty');
-  const reason=byNumber?'文献 '+number+' 不在当前筛选范围内':number?'未找到文献 '+number:'没有匹配的记录';
+  const reason=byNumber?'文献 '+number+' 不在当前筛选范围内':number?'未找到文献 '+number:authorOnly?'当前范围内未找到匹配作者':'没有匹配的记录';
   el.append(make('h2',data.length?reason:'还没有归档论文'));
   if(!data.length){el.append(make('p','启动归档后，将 PDF 放进收件箱。归档完成后，论文会出现在这里。'));let b=make('button','查看演示题录','pri');b.onclick=()=> $('toggle').click();el.append(b)}
-  else if(byNumber){
+  else if(authorOnly){
+   el.append(make('p','试试只输入姓氏。部分扫描件或署名不清的论文可能未识别出作者。'));
+   const b=make('button','清除筛选');b.onclick=reset;el.append(b)
+  }else if(byNumber){
    const b=make('button','清除筛选并查看文献 '+number);
    b.onclick=()=>{tab='全部';for(const id of fields)if(id!=='query')$(id).value='';draw()};
    el.append(b)
@@ -259,6 +301,7 @@ function draw(){
    title.classList.add('title');
    body.append(title);
    if(r.zh&&r.zh!==r.title)body.append(make('p',r.title,'original'));
+   showAuthors(body,r,pageHits||number?()=>false:match);
    if(r.summary){let excerpt=make('p','','synopsis');excerpt.append(make('b',r.externalRecord?'AI 公开摘要概述':r.summaryBasis?'AI 正文概述':'AI 摘要概述'),document.createTextNode(r.summary));body.append(excerpt)}
    if(pageHits&&open){
     for(const part of pageHits.get(r.id)||[]){
@@ -330,11 +373,15 @@ async function viewExamples(yes){
 $('toggle').onclick=async()=>{
  try{await viewExamples(!sample);reset()}catch(e){report(e)}
 };
+$('scope').onchange=()=>{clearPages();draw();$('query').focus()};
 $('scan').onclick=pageSearch;
 $('query').oninput=()=>{clearPages();draw()};
 $('query').onkeydown=e=>{
  if(e.key!=='Enter'||e.isComposing||sample||$('scan').disabled)return;
- if(!pageHits&&Desk.paperNumber($('query').value,src)){e.preventDefault();draw();return}
+ const q=$('query').value.trim(),match=Desk.authorMatcher(q);
+ if(!pageHits&&($('scope').value==='author'||Desk.paperNumber(q,src)||q&&src.some(r=>r.authors?.some(match)))){
+  e.preventDefault();draw();return
+ }
  pageSearch()
 };
 function offlineSnapshot(name){
@@ -453,12 +500,12 @@ if(!Desk.file){
  box.onclick=e=>{e.preventDefault();Desk.folder('inbox')}
 }
 $('homeScope').onchange=()=>{
- $('homeQuery').placeholder=$('homeScope').value==='pages'?'查找原文中的词句和文件页码':'搜文献编号、题名、摘要、关键词或 DOI'
+ $('homeQuery').placeholder=$('homeScope').value==='pages'?'查找原文中的词句和文件页码':$('homeScope').value==='author'?authorPrompt:defaultPrompt
 };
 $('homeSearch').onsubmit=e=>{
  e.preventDefault();
  const q=$('homeQuery').value.trim();if(!q){$('homeQuery').focus();return}
- const saved={tab:'全部',sample:false,fields:{query:q},fulltext:$('homeScope').value==='pages'};
+ const saved={tab:'全部',sample:false,fields:{query:q,scope:$('homeScope').value==='author'?'author':''},fulltext:$('homeScope').value==='pages'};
  history.pushState(saved,'',Desk.url('library'));
  openLibrary(new URLSearchParams()).catch(report)
 };

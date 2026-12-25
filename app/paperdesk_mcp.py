@@ -33,8 +33,8 @@ RID = integer('个人论文库的论文编号')
 SEARCH = dict(q=text('精简的中文研究问题或英文关键词', 350), rid=RID, topic=text('研究方向'), **PAGING)
 TOOLS = {t['name']: t for t in (
     tool('library_status', '只读检查本机个人论文库，分别统计已归档与待确认论文、可检索文件页和参数候选。', {}),
-    tool('search_papers', '按中英文题名片段、DOI 或研究方向查本人的论文（含待确认），返回论文编号和原件位置。',
-         dict(q=text('题名片段、DOI 或研究方向',350), **PAGING), 'q'),
+    tool('search_papers', '按作者、题名、DOI 或方向搜索论文（含待确认）。q 和 author 至少填一项。自动识别的作者须核对原件。',
+         dict(q=text('题名片段、作者、DOI 或研究方向',350), author=text('只匹配作者姓名，可与 q 组合'), **PAGING)),
     tool('find_evidence', '查我的论文库。跨论文检索原句、出处和文件页码，默认合并同题版本。用 read_page 核对上下文。',
          dict(**SEARCH, versions=dict(type='boolean',description='是否分别返回同题版本')), 'q'),
     tool('find_parameters', '查本机论文参数的数值、原单位、场景、复核状态、原句和文件页。自动提取仅为候选。',
@@ -111,12 +111,20 @@ def query(name,args,state=STATE):
             return dict(papers=len(allowed),archived=len(allowed)-pending,pending=pending,
                         pages=pages,parameters=count,readOnly=True)
         if name=='search_papers':
-            q=args['q'].strip().casefold()
+            from author_index import cached,matches
+            q=args.get('q','').strip().casefold()
+            author=args.get('author','').strip()
+            if not (q or author):
+                raise ValueError('请提供检索词或作者。')
+            authors=cached(db,attached=True)
             items=[]
             for row in db.execute('SELECT * FROM papers ORDER BY id DESC'):
                 if row['id'] not in allowed:continue
                 p=kb.view(row)
-                if any(q in str(p[key]).casefold() for key in ('title','zh','doi','topic')):
+                p.update(authors.get(row['id'],{}))
+                names=p.get('authors',[])
+                if author and not matches(names,author):continue
+                if not q or any(q in str(p[key]).casefold() for key in ('title','zh','doi','topic')) or matches(names,q):
                     items.append(p)
             return dict(papers=[document(p) for p in items[skip:skip+k]],total=len(items))
         if name=='read_page':

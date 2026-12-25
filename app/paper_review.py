@@ -39,6 +39,8 @@ def public(d,sources):
 
 def queue(state,full=False):
     with closing(get_db(state)) as db:
+        from author_index import cached
+        authors=cached(db)
         docs=records(db)
         audit=compare(state.parent,db,docs,full)
         places={}
@@ -50,6 +52,7 @@ def queue(state,full=False):
     selected=[public(d,places.get(i,[])) for i,d in docs.items() if is_wait(d) or d['pending']==2 or i in related]
     for item in selected:
         doc=docs[item['id']]
+        item.update(authors.get(item['id'],{}))
         if is_wait(doc):
             key=paper_key(doc['id'],doc['digest'])
             item.update(reminderKey=key,muted=key in hidden)

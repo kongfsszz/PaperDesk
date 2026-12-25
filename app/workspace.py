@@ -84,7 +84,9 @@ def entry(row):
 
 
 def catalog(state):
+    from author_index import cached
     with connect(state) as ref:
+        authors=cached(ref,attached=True)
         items = [kb.view(row) for row in ref.execute("""SELECT p.* FROM papers p JOIN lib.records r
             ON r.id=p.id AND r.digest=p.digest AND r.path=p.path WHERE r.pending=0
             AND json_extract(r.info,'$.status')='已归档' ORDER BY p.id DESC""")]
@@ -93,6 +95,7 @@ def catalog(state):
             LEFT JOIN entries e ON e.project=p.id AND e.deleted=0 GROUP BY p.id ORDER BY p.archived,p.updated DESC,p.id DESC""")]
         counts=dict(db.execute('SELECT rid,count(*) FROM entries WHERE rid IS NOT NULL AND deleted=0 GROUP BY rid'))
     for doc in items:
+        doc.update(authors.get(doc['id'],{}))
         doc['notes']=counts.get(doc['id'],0)
     return dict(projects=projects,papers=items)
 

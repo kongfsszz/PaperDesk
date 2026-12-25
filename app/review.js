@@ -541,9 +541,9 @@ async function toggleReminder(d){
 }
 function applyFilter(){
  const key=$('filter').value,q=$('query').value.toLowerCase().trim();
- const number=Desk.paperNumber(q,data.rows);
+ const number=Desk.paperNumber(q,data.rows),match=Desk.authorMatcher(q);
  rows=data.rows.filter(d=>(bin?d.deleted:!d.deleted&&d.status==='待确认'&&!!d.muted===(key==='muted'))&&
-  (number?String(d.id)===number:!q||[d.title,d.zh,d.fileName,d.original,d.venue,d.reason].join(' ').toLowerCase().includes(q))&&
+  (number?String(d.id)===number:!q||d.authors?.some(match)||[d.title,d.zh,d.fileName,d.original,d.venue,d.reason].join(' ').toLowerCase().includes(q))&&
   (bin||key==='all'||key==='muted'||key==='dup'&&level(d.id)<=1||key==='linked'&&level(d.id)<99||
    key==='draft'&&d.venue==='稿件'||key==='text'&&/摘要|CAJ|OCR/.test(d.reason)||
    key==='publication'&&/刊会|年份|冲突/.test(d.reason)))

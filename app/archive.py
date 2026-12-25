@@ -227,6 +227,8 @@ class Archive:
 
     def export(self):
         from knowledge import fulltext_chunks,ocr_text
+        from author_index import refresh
+        authors=refresh(self.root,self.db)
         overlay=ocr_text(self.db,self.state)
         fulltext_chunks(self,overlay)
         rows=[]
@@ -241,6 +243,7 @@ class Archive:
             item=json.loads(raw)
             if item.get('status')=='待确认':
                 item['reminderKey']=reminder_prefs.paper_key(rid,digest)
+            item.update(authors.get(rid,{}))
             item.update(id=rid,path=rel,exists=(self.root/rel).is_file(),sources=sources.get(rid,[]),indexedPages=counts.get(rid,0),volume=(rid-1)//18)
             rows.append(item)
         save_js(self.state/'目录.js','libraryRows',rows)

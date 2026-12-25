@@ -199,8 +199,8 @@ $('projects').onchange=run(async()=>{
 });
 function listPapers(){
  const q=$('findPaper').value.toLowerCase().trim();
- const number=Desk.paperNumber(q,catalog.papers);
- const shown=catalog.papers.filter(p=>number?String(p.id)===number:!q||[p.zh,p.title,p.doi].join(' ').toLowerCase().includes(q));
+ const number=Desk.paperNumber(q,catalog.papers),match=Desk.authorMatcher(q);
+ const shown=catalog.papers.filter(p=>number?String(p.id)===number:!q||p.authors?.some(match)||[p.zh,p.title,p.doi].join(' ').toLowerCase().includes(q));
  setOptions($('papers'),[['',shown.length?'请选择论文':'未找到匹配文献'],...shown.map(p=>[p.id,'文献 '+p.id+' · '+(p.notes?'['+p.notes+' 条笔记] ':'')+(p.zh||p.title)])],paper?.id||'');
  $('papers').disabled=!shown.length
 }

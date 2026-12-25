@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist"
 NAME = "PaperDesk-Windows-x64.zip"
 GUIDE = "PaperDesk-Guide-zh-CN.pdf"
-APP = """abstract_layout.py abstracts.py archive.py bibliography.py caj_reader.py codex_link.py desktop.py shortcuts.py duplicate_review.py
+APP = """abstract_layout.py abstracts.py archive.py author_index.py bibliography.py caj_reader.py codex_link.py desktop.py shortcuts.py duplicate_review.py
 explorer_window.py knowledge.py library_view.py original_reader.py model_center.py paper_ai.py paper_review.py paper_tray.py paperdesk_mcp.py
 providers.py reading_extract.py reminder_prefs.py research.py research_index.py retrieval.py review_assist.py source_probe.py supplements.py topic_rules.py
 appearance.css appearance.js library.css library.js library_examples.js navigation.css navigation.js research.css research.html research.js
