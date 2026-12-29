@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),make=(t,s,c)=>{const e=document.createEl
 let demos;
 if(!Desk.file){
  const tools=document.querySelector('.home-tools');
- tools?.append(fileButton('本地翻译',()=>Desk.translate()));
+ tools?.append(fileButton('本地翻译',()=>Desk.translate()),fileButton('PDF 中英对照',()=>Desk.bilingual(0)));
 }
 let pageHits=null,scanID=0;
 function clearPages(){pageHits=null;scanID++;$('scan').disabled=sample;$('scan').textContent='查找全文和页码'}
@@ -320,6 +320,7 @@ function draw(){
    let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
    const group=make('div','','evidence');
    if(!Desk.file){
+    if(open&&r.status!=='重复下载'&&/\.pdf$/i.test(r.path))group.append(fileButton('中英对照',()=>Desk.bilingual(r.id),'original-link'));
     if(r.title)group.append(fileButton('翻译标题',()=>Desk.translate(r.title,'论文标题'),'original-link'));
     if(r.abstract)group.append(fileButton('翻译摘要'+(r.ended?'':'片段'),()=>Desk.translate(r.abstract,r.ended?'论文摘要':'摘要片段'),'original-link'))
    }

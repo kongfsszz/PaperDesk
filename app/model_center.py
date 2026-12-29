@@ -30,7 +30,9 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/workspace.js": ("workspace.js","text/javascript"),
           "/references.js": ("references.js","text/javascript"),
           "/translate": ("translate.html","text/html"),"/translate.js": ("translate.js","text/javascript"),
-          "/translate.css": ("translate.css","text/css")}
+          "/translate.css": ("translate.css","text/css"),
+          "/bilingual": ("bilingual.html","text/html"),"/bilingual.js": ("bilingual.js","text/javascript"),
+          "/bilingual.css": ("bilingual.css","text/css")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,23 +75,30 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200,body,kind)
 
     def do_POST(self):
+        pdf=self.path=="/api/bilingual-pdf"
         if (not self.host_ok() or self.headers.get("Origin")!="http://"+self.server.host
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
-                or self.headers.get_content_type()!="application/json"):
+                or self.headers.get_content_type()!=("application/pdf" if pdf else "application/json")):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate","bilingual","bilingual-pdf")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
         try:
             self.server.last=time.monotonic()
             size=int(self.headers.get('Content-Length','0'))
+            if pdf:
+                if not 0<size<=64*1024*1024:
+                    return self.answer(413,{"error":"请选择 64 MB 以内的 PDF，较大文件请先归档。"})
+                return self.answer(200,self.server.bilingual.convert(self.rfile.read(size)))
             limit=2100000 if self.path=="/api/review" else 140000
             if not 0<size<=limit: return self.answer(413,{"error":"请求过长，请缩小范围后重试。"})
             data=json.loads(self.rfile.read(size))
             if not isinstance(data,dict): raise ValueError()
             if size>140000 and data.get('op')!='assist-batch':
                 return self.answer(413,{"error":"内容过长，请缩短后重试。"})
+            if self.path=="/api/bilingual":
+                return self.answer(200,self.server.bilingual.dispatch(data))
             if self.path=="/api/translate":
                 from local_translation import dispatch
                 return self.answer(200,dispatch(self.server.folder,data))
@@ -167,6 +176,8 @@ class Service(ThreadingHTTPServer):
     def __init__(self,folder=HERE/"运行数据",port=PORT):
         from review_assist import ReviewJobs
         self.folder=Path(folder).resolve()
+        from bilingual import Reader
+        self.bilingual=Reader(self.folder)
         self.review_jobs=ReviewJobs(self.folder)
         self.notice=None
         self.desktop=None

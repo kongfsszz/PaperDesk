@@ -13,8 +13,8 @@ function error(e){
  show('loading',false);show('error',true);val('error',e.message||'操作未完成，请稍后重试。');
  $('error').scrollIntoView({block:'nearest'})
 }
-async function api(payload,route='workspace'){
- const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':Desk.ticket},body:JSON.stringify(payload),cache:'no-store'});
+async function api(payload,route='workspace',signal){
+ const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Paperdesk':Desk.ticket},body:JSON.stringify(payload),cache:'no-store',signal});
  if(r.status===403)throw Error('当前连接已过期。请从托盘重新进入，未保存的文字请先复制。');
  if(!r.ok)throw Error((await r.json()).error||'操作未完成，请重试。');
  return route==='workspace'?r.json():r.blob()
@@ -26,7 +26,7 @@ function dialog(title){
 }
 click('close',()=>$('dialog').close());
 let catalog={papers:[],projects:[]},mode='',project=null,paper=null,page=1,rows=[],item=null,bin=false;
-let dirty=false,saving=null,saveTimer,findTimer,serial=0,renderId=0,loadId=0,src='',asText=false;
+let dirty=false,saving=null,saveTimer,findTimer,serial=0,loadId=0,reader=null,asText=false;
 let pending=0,editingProject=false;
 const owner=()=>mode==='notes'?{rid:paper.id}:{project:project.id};
 const writable=()=>!bin&&!(mode==='write'&&project?.archived);
@@ -101,7 +101,7 @@ function drawList(){
   const b=button('',async()=>{
    await flush();
    const latest=rows.find(y=>y.id===x.id);
-   if(mode==='notes'&&latest.page&&latest.page!==page){page=latest.page;renderPage()}
+   if(mode==='notes'&&latest.page&&latest.page!==page)reader.jump(latest.page);
    selectItem(latest)
   });
   b.append(el('b',x.title||x.body.trim().slice(0,52)),
@@ -207,63 +207,164 @@ function listPapers(){
 $('findPaper').oninput=listPapers;
 $('papers').onchange=run(async()=>{const id=+$('papers').value;$('papers').value=paper?.id||'';if(id)await openView('notes',{rid:id})});
 function clearReader(){
- renderId++;if(src){URL.revokeObjectURL(src);src=''}
- $('sheet')?.remove();val('pageText','')
+ reader?.close();reader=null
 }
-async function renderPage(){
+function renderPage(){
  clearReader();
- const token=renderId;
- $('number').value=page;$('number').max=paper.pages;
- val('pages',paper.pages);$('prev').disabled=page<=1;$('next').disabled=page>=paper.pages;
+ const canvas=$('canvas'),field=$('number'),sheets=[],loaded=new Set(),controller=new AbortController();
+ const {signal}=controller,{id:rid,pages:count}=paper,words=asText;
+ let loading=false,frame=0,position=null;
+ function remember(){
+  const anchor=sheets[page];
+  position={width:canvas.clientWidth,height:canvas.clientHeight,page,
+   fraction:(canvas.scrollTop-anchor.offsetTop+sheets[1].offsetTop)/Math.max(1,anchor.offsetHeight)}
+ }
+ field.max=count;val('pages',count);
  show('zoom',!asText);show('textMode',paper.format==='PDF');val('textMode',asText?'查看原页':'查看文字');
- show('pageText',false);show('excerpt',false);
- show('pageInfo',true);val('pageInfo','正在读取原文…');
- $('canvas').scrollTop=0;
- try{
-  const d={rid:paper.id,page};
-  const content=asText?await api({...d,op:'page'}):await api(d,'read-preview');
-  if(token!==renderId)return;
-  show('pageInfo',false);
-  if(asText){val('pageText',content.text);show('pageText',true);show('excerpt',true)}
-  else{
-   const sheet=new Image();sheet.id='sheet';sheet.alt='论文原页 · 文件第 '+page+' 页';
-   src=URL.createObjectURL(content);sheet.src=src;
-   await sheet.decode();
-   if(token===renderId)$('canvas').append(sheet)
+ show('bilingual',paper.format==='PDF');show('excerpt',words);canvas.classList.toggle('words',words);
+ const fragment=document.createDocumentFragment();
+ for(let i=1;i<=count;i++){
+  const sheet=el('div',undefined,'note-sheet');sheet.dataset.page=i;
+  sheet.setAttribute('role','group');sheet.setAttribute('aria-label','文件第 '+i+' 页');
+  fragment.append(sheet);sheets[i]=sheet
+ }
+ canvas.replaceChildren(fragment);
+ function controls(){
+  if(document.activeElement!==field)field.value=page;
+  $('prev').disabled=page<=1;$('next').disabled=page>=count
+ }
+ function jump(n){
+  page=n;field.value=n;controls();canvas.scrollTop=sheets[n].offsetTop-sheets[1].offsetTop;remember();schedule()
+ }
+ function pageAt(y){
+  let lo=1,hi=count;
+  while(lo<hi){
+   const mid=Math.ceil((lo+hi)/2);
+   if(sheets[mid].offsetTop<=y)lo=mid;else hi=mid-1
   }
- }catch(e){if(token===renderId)val('pageInfo','无法读取此页，请尝试打开原件。'+e.message)}
+  return lo
+ }
+ // Keep the viewport in the same page when a placeholder above it changes height.
+ function preserve(change){
+  const y=canvas.scrollTop,anchor=sheets[pageAt(y+canvas.clientHeight*.4)];
+  const offset=y-anchor.offsetTop,height=anchor.offsetHeight;
+  change();
+  canvas.scrollTop=anchor.offsetTop+(offset>0&&height?offset*anchor.offsetHeight/height:offset)
+ }
+ function release(i){
+  const sheet=sheets[i],image=sheet.querySelector('img');
+  if(image){URL.revokeObjectURL(image.src);image.removeAttribute('src')}
+  else sheet.style.setProperty('--last-height',sheet.offsetHeight+'px');
+  sheet.replaceChildren();loaded.delete(i)
+ }
+ async function load(i){
+  loading=true;
+  const sheet=sheets[i],data={rid,page:i};
+  let url='';
+  try{
+   const result=words?await api({...data,op:'page'},'workspace',signal):await api(data,'read-preview',signal);
+   if(signal.aborted)return;
+   let node;
+   if(words){
+    node=result.text?.trim()?el('div',result.text,'page-words'):el('p','此页没有可提取的文字。','page-error');
+    node.dataset.page=i
+   }else{
+    node=new Image();node.alt='论文原页 · 文件第 '+i+' 页';
+    url=URL.createObjectURL(result);node.src=url;await node.decode();
+    if(signal.aborted)return
+   }
+   preserve(()=>{
+    sheet.append(node);
+    if(!words)sheet.style.setProperty('--ratio',node.naturalWidth+'/'+node.naturalHeight)
+   });
+   url='';loaded.add(i)
+  }catch(e){
+   if(signal.aborted)return;
+   const reason=words&&e.message==='请检查输入内容。'?'没有可提取的文字，请查看原页或先做 OCR。':e.message;
+   const message=el('p','第 '+i+' 页无法读取。'+reason,'page-error');
+   message.append(button('重试',()=>{release(i);schedule()}));
+   preserve(()=>sheet.replaceChildren(message));loaded.add(i)
+  }finally{
+   if(url)URL.revokeObjectURL(url);
+   loading=false;schedule()
+  }
+ }
+ function schedule(){if(!signal.aborted&&!frame)frame=requestAnimationFrame(update)}
+ function update(){
+  frame=0;
+  if(signal.aborted||!canvas.clientHeight)return;
+  if(position&&(canvas.clientWidth!==position.width||canvas.clientHeight!==position.height)){
+   const anchor=sheets[position.page];
+   canvas.scrollTop=anchor.offsetTop-sheets[1].offsetTop+position.fraction*anchor.offsetHeight
+  }
+  const y=canvas.scrollTop,h=canvas.clientHeight;
+  const first=pageAt(y),last=pageAt(y+h-1);
+  const current=y<=1?1:y+h>=canvas.scrollHeight-1?count:pageAt(y+h*.4);
+  if(current!==page){
+   page=current;controls();
+   // Scrolling changes the reading position, never the ownership of an existing draft.
+   const scope=Number($('scope').value);
+   chooseScope(!item&&!dirty&&!saving&&!bin&&scope?current:scope);
+   if($('kindFilter').value==='current')drawList();
+   route(true)
+  }
+  remember();
+  for(const i of loaded)if(i<first-1||i>last+1)release(i);
+  if(loading)return;
+  const order=[page];
+  for(let i=first;i<=last;i++)order.push(i);
+  order.push(last+1,first-1);
+  const next=order.find(i=>i>=1&&i<=count&&!loaded.has(i));
+  if(next)load(next)
+ }
+ const resize=new ResizeObserver(schedule);
+ canvas.addEventListener('scroll',schedule,{passive:true,signal});resize.observe(canvas);
+ reader={jump,zoom(){
+  preserve(()=>val('zoom',canvas.classList.toggle('large')?'适合宽度':'放大'));schedule()
+ },close(){
+  controller.abort();cancelAnimationFrame(frame);resize.disconnect();
+  for(const i of loaded)release(i);
+  canvas.replaceChildren()
+ }};
+ canvas.scrollLeft=0;jump(page)
 }
 async function turn(n){
  await flush();
  if(!Number.isInteger(n)||n<1||n>paper.pages){$('number').value=page;throw Error('页码超出文件范围。')}
- if(n===page)return;
- page=n;bin=false;$('filter').value='';
+ if(n===page){reader.jump(n);return}
+ reader.jump(n);bin=false;$('filter').value='';
  if($('kindFilter').value==='whole')$('kindFilter').value='';
- selectItem(null);await renderPage()
+ selectItem(null)
 }
 click('prev',()=>turn(page-1));click('next',()=>turn(page+1));
 $('number').onchange=run(()=>turn(Number($('number').value)));
 $('number').onkeydown=e=>{if(e.key==='Enter')$('number').blur()};
-click('zoom',()=>{const big=$('canvas').classList.toggle('large');val('zoom',big?'适合宽度':'放大')});
+click('zoom',()=>reader.zoom());
 click('textMode',()=>{asText=!asText;return renderPage()});
+click('bilingual',()=>Desk.bilingual(paper.id,page));
 click('openOriginal',()=>Desk.openOriginal(paper.id,page,paper.zh||paper.title));
 click('locateOriginal',()=>Desk.locateFile({rid:paper.id},$('locateOriginal')));
 let copyOriginal;
-function selectedText(){
+function selectedText(limit=1200){
  const s=getSelection();
- if(!s.rangeCount||!$('pageText').contains(s.anchorNode)||!$('pageText').contains(s.focusNode)||!s.toString().trim())throw Error('请在左侧原文中选中一段文字。');
- if(s.toString().trim().length>1200)throw Error('每次请摘录 1200 字以内。');
- return s.toString().trim()
+ const node=s.anchorNode,block=(node?.nodeType===1?node:node?.parentElement)?.closest('.page-words');
+ if(!block||!$('canvas').contains(block)||!s.toString().trim())throw Error('请在原文中选中一段文字。');
+ if(!block.contains(s.focusNode))throw Error('请选择同一页内的文字，以便准确标记页码。');
+ const quote=s.toString().trim();
+ if(quote.length>limit)throw Error('每次请选择 '+limit+' 字以内。');
+ return {rid:paper.id,page:Number(block.dataset.page),quote}
 }
-for(const id of ['quote','quoteWrite'])$(id).onmousedown=e=>e.preventDefault();
+for(const id of ['quote','quoteWrite','translateSelection'])$(id).onmousedown=e=>e.preventDefault();
+click('translateSelection',()=>Desk.translate(selectedText(12000).quote,'原文选段'));
 click('quote',()=>{
- const t=selectedText(),node=$('body');
- const s=(node.value?'\n\n':'')+'「'+t+'」\n— 文件第 '+page+' 页\n';
+ const source=selectedText(),node=$('body');
+ const s=(node.value?'\n\n':'')+'「'+source.quote+'」\n— 文件第 '+source.page+' 页\n';
  if(node.value.length+s.length>20000)throw Error('当前笔记过长，请另建一条笔记。');
+ if(!item&&!dirty&&!saving&&Number($('scope').value))chooseScope(source.page);
  node.value+=s;node.focus();editChanged()
 });
 click('quoteWrite',async()=>{
- const source={rid:paper.id,page,quote:selectedText()};
+ const source=selectedText();
  await flush();
  const host=dialog('关联原句到写作片段');
  const projects=catalog.projects.filter(p=>!p.archived);
@@ -584,13 +685,13 @@ async function openView(view,params={},restore=false){
    paper.pages=Math.max(1,+paper.pages||paper.indexed||1);
    page=Math.min(paper.pages,Math.max(1,Math.trunc(+params.n)||1));
    asText=paper.format!=='PDF';val('paperTitle',paper.zh||paper.title);$('body').placeholder='记下阅读感受、疑问或值得引用的细节…';
-   renderPage()
   }
   resetList();
   const answer=await api({...owner(),op:'entries'});if(seq!==loadId)return;
   rows=answer.entries;
   const focus=rows.find(x=>x.id===+params.item&&!x.deleted)||(mode==='write'?rows.find(x=>!x.deleted):null);
   selectItem(focus||null,false);route(restore);show('layout',true)
+ if(mode==='notes')renderPage()
  }finally{pending--;if(seq===loadId)show('loading',false)}
 }
 click('tabWrite',()=>openView('write'));click('tabNotes',()=>openView('notes'));

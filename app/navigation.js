@@ -132,6 +132,12 @@ const Desk=(()=>{
   window.addEventListener('message',send);
   const timer=setTimeout(clear,15000)
  }
+ function bilingual(rid,page=1){
+  if(file||!ticket){alert('请从托盘重新打开工作台后查看中英对照。');return}
+  const params=new URLSearchParams({rid:String(rid),n:String(page)});
+  const popup=window.open('/bilingual#'+params,'_blank','popup,width=1290,height=920,resizable=yes,scrollbars=yes');
+  if(!popup)alert('请允许本机工作台打开中英对照窗口。')
+ }
  function openOriginal(rid,page=1,title=''){
   return preview({rid},page,title||'文献 '+rid)
  }
@@ -169,6 +175,8 @@ const Desk=(()=>{
    translate(text,chosen?'原文选段':'原文 · 第 '+n+' 页')
   });
   trans.hidden=file;
+  const parallel=action('中英对照',()=>bilingual(source.rid,n));
+  parallel.hidden=true;
   trans.title='切换到“查看文字”后可选中一段翻译，未选择时翻译当前页';
   trans.onmousedown=e=>e.preventDefault();
   const selectionChanged=()=>{
@@ -193,6 +201,7 @@ const Desk=(()=>{
    prev.disabled=!count||n<=1;next.disabled=n>=count;
    const data=loaded.get(n);
    trans.disabled=!data;
+   parallel.hidden=file||!source.rid||!!source.source||data?.kind!=='PDF';
    mode.hidden=!textMode&&(!data?.image||!data?.text.trim());
    mode.textContent=textMode?'查看原页':'查看文字';
    zoom.hidden=textMode||!data?.image
@@ -285,7 +294,7 @@ const Desk=(()=>{
      await img.decode();
      if(closed)return
     }
-    const data={image:img,text:value.text||'',pages:value.pages};
+    const data={image:img,text:value.text||'',pages:value.pages,kind:value.kind};
     const initial=!count;
     if(initial)prepare(data);
     loaded.set(number,data);
@@ -329,7 +338,7 @@ const Desk=(()=>{
    if(launch?.isConnected)launch.focus({preventScroll:true});
    window.scrollTo(...previous)
   };
-  controls();nav.append(prev,field,total,next,zoom,mode,trans,locate,pathButton(source));bar.append(name,nav,close);
+  controls();nav.append(prev,field,total,next,zoom,mode,trans,parallel,locate,pathButton(source));bar.append(name,nav,close);
   stage.append(status);dlg.append(bar,problem,stage);
   document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
   if(file){status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return}
@@ -358,5 +367,5 @@ const Desk=(()=>{
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,paperNumber,authorMatcher,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav,translate}
+ return {active,route,listen,paperNumber,authorMatcher,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav,translate,bilingual}
 })();

@@ -40,6 +40,11 @@ def get_existing(a,digest,verify=False):
             return rid,rel,json.loads(raw)
     return None
 
+def converted_pdf_pages(doc):
+    """Keep source page numbers, including pages without an extractable text layer."""
+    for pg in doc:
+        yield pg.number+1,norm(pg.get_text())
+
 def link_pages(a,rid,path,item):
     meta=' '.join([item.get(k,'') or '' for k in ('title','zh','topic','venue','year','doi','summary','abstract')]+item.get('keywords',[]))
     pages=[]
@@ -57,9 +62,7 @@ def link_pages(a,rid,path,item):
     if item.get('status')!='重复下载' and path.suffix.lower()=='.pdf':
         try:
             with fitz.open(str(long(path)),filetype='pdf') as doc:
-                for pg in doc:
-                    text=norm(pg.get_text())
-                    number=pg.number+1
+                for number,text in converted_pdf_pages(doc):
                     if item.get('page')==number and 'OCR' in item.get('extraction',''):
                         text=item['title']+' '+item.get('abstract','')
                     if text:pages.append((rid,number,text))

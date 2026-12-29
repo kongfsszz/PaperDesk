@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>中英对照 · PaperDesk</title>
+<link rel="icon" href="data:,">
+<script src="appearance.js"></script>
+<link rel="stylesheet" href="appearance.css">
+<link rel="stylesheet" href="bilingual.css">
+<script defer src="bilingual.js"></script>
+</head>
+<body>
+<header>
+ <div class="line frame">
+  <div class="brand">
+   <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 6 13 4 13-4v19l-13 4-13-4ZM16 10v19M8 2l8 3 8-3"/></svg>
+   中英对照
+  </div>
+  <h1 id="title">英文文献翻译</h1>
+  <div class="buttons">
+   <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+   <button id="open">选择 PDF</button>
+   <button id="export" disabled>导出对照</button><button id="print" disabled>打印 / PDF</button>
+  </div>
+ </div>
+</header>
+<section id="actions" aria-label="翻译与阅读控制" hidden>
+ <div class="frame line">
+  <div class="pager">
+   <button id="back" aria-label="上一页">‹</button>
+   <label>第 <input id="num" min="1" type="number" value="1" aria-label="文件页码"> / <span id="total"></span> 页</label>
+   <button id="next" aria-label="下一页">›</button>
+  </div>
+  <span class="space"></span>
+  <select id="model" aria-label="翻译模型"></select>
+  <div class="buttons"><button id="one">翻译本页</button><button id="all" class="primary">翻译全文</button><button id="pause" hidden>暂停</button></div>
+ </div>
+ <div class="frame line info">
+  <span id="state" role="status"></span>
+  <span class="space"></span>
+  <label id="count"></label><progress id="progress" max="1" value="0" aria-label="已翻译段落"></progress>
+  <button id="clear" title="清除这篇论文在当前模型下的译文">清除译文</button>
+ </div>
+</section>
+<p id="error" role="alert" hidden></p>
+<main id="viewport" tabindex="0" aria-label="上下滚动连续阅读中英对照">
+ <section id="intro" class="frame">
+  <div class="sheets" aria-hidden="true"><span>EN</span><span>中</span></div>
+  <h2 id="welcome">先转换，再对照阅读</h2>
+  <p id="description">选择下载的英文 PDF，先在本机提取每页文字。检查后，可翻译单页或整篇文献。</p>
+  <button id="pick" class="primary">选择本机 PDF</button>
+  <p class="help">文件不加入论文库。已归档文献可直接从论文库打开「中英对照」。</p>
+ </section>
+ <div id="book" class="frame" hidden>
+  <div class="columns"><span>英文原文 <small>EN</small></span><span>中文译文 <small>中</small></span></div>
+  <div id="pages"></div>
+ </div>
+</main>
+<footer class="frame" id="footer" hidden>
+ <span id="source"></span><span>译文按模型保存在本机，公式和数值请核对原件。</span>
+</footer>
+</body>
+</html>

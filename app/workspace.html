@@ -34,10 +34,10 @@
 <button id="prev" aria-label="上一页">上一页</button>
 <label>第 <input type="number" min="1" id="number" aria-label="文件页码"> / <span id="pages"></span> 页</label>
 <button id="next">下一页</button><button id="zoom">放大</button><button id="textMode">查看文字</button>
+<button id="bilingual" class="primary" type="button" title="在新窗口查看全文中英对照">中英对照</button>
 </div></div>
-<div id="canvas" tabindex="0" aria-label="论文原页">
-<p id="pageInfo" role="status"></p><div id="pageText" hidden></div></div>
-<div class="actions excerpt" id="excerpt" hidden><span>选中原文后添加摘录</span><button id="quote">摘录到笔记</button><button id="quoteWrite">关联到稿件</button></div>
+<div id="canvas" tabindex="0" role="region" aria-label="论文原文，上下滚动连续阅读"></div>
+<div class="actions excerpt" id="excerpt" hidden><span>选中原文后</span><button id="translateSelection">翻译选段</button><button id="quote">摘录到笔记</button><button id="quoteWrite">关联到稿件</button></div>
 </section>
 <aside id="entries" class="box">
 <div class="row"><h2 id="listTitle">写作片段</h2><button class="plain" id="newEntry">＋ 新建</button></div>
