@@ -62,7 +62,13 @@ def dispatch(folder, data):
         config_file = Path(folder) / "本地翻译.json"
         config = json.loads(config_file.read_text(encoding="utf-8-sig")) if config_file.is_file() else {}
         models = config.get("models", {})
+        import vox_local
+        installed = vox_local.available(Path(folder))
+        if installed and isinstance(models,dict):
+            models = {**models, "vox": "VoxNexus · 0.6B"}
         def translate(key, text, target):
+            if installed and key == "vox":
+                return vox_local.translate(Path(folder), text, target)
             return chat(config, key, text, target)
     if not isinstance(models, dict) or not all(isinstance(k,str) and isinstance(v,str)
                                                for k,v in models.items()):

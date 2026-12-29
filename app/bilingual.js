@@ -5,6 +5,7 @@ const view=$('viewport'),model=$('model'),params=new URLSearchParams(location.ha
 const ticket=sessionStorage.getItem('paperdesk')||'';
 window.opener=null;
 let doc=null,parts=[],sheets=[],page=1,translated=0,busy=false,loading=false,stopping=false,frame=0,jumpTop=null;
+let archived=0,auto=null,poll;
 function error(msg=''){$('error').textContent=msg;$('error').hidden=!msg}
 async function api(data,path='bilingual'){
  const pdf=path==='bilingual-pdf';
@@ -17,9 +18,10 @@ async function api(data,path='bilingual'){
 }
 function run(fn){return async()=>{error();try{await fn()}catch(e){error(e.message||'请检查工作台连接。')}}}
 function controls(){
- const blocked=busy||loading;
- $('open').disabled=$('pick').disabled=blocked;
- model.disabled=blocked||!model.value;
+ const blocked=busy||loading||auto?.active&&model.value===auto.model;
+ $('open').disabled=$('pick').disabled=busy||loading;
+ model.disabled=busy||loading||!model.value;
+ $('locate').hidden=!auto?.pdf;
  $('pause').hidden=!busy;$('pause').disabled=stopping;
  $('pause').textContent=stopping?'正在暂停…':'暂停';
  $('clear').disabled=blocked||!translated;
@@ -27,7 +29,7 @@ function controls(){
  $('all').disabled=blocked||!model.value||translated===parts.length;
  $('all').textContent=busy?'翻译中…':translated===parts.length&&parts.length?'已完成':translated?'继续全文':'翻译全文';
  $('back').disabled=page<=1;$('next').disabled=page>=sheets.length;
- $('export').disabled=$('print').disabled=blocked||!translated;
+ $('export').disabled=$('print').disabled=busy||loading||!translated;
  $('count').textContent=translated+' / '+parts.length+' 段';
  $('progress').max=parts.length||1;$('progress').value=translated
 }
@@ -92,6 +94,29 @@ function fill(part,text){
  part.result=text;part.zh.textContent=text||'待翻译';part.zh.classList.toggle('pending',!text);
  part.row.classList.remove('busy')
 }
+function progress(){
+ if(auto?.active&&model.value===auto.model)$('state').textContent='后台自动翻译中，关闭窗口后仍会继续。';
+ else if(auto?.phase==='error'&&model.value===auto.model)$('state').textContent='自动翻译中断，可从设置重试。'
+}
+async function track(){
+ clearTimeout(poll);
+ if(!archived||!auto?.active)return;
+ poll=setTimeout(async()=>{
+  if(loading||busy||document.hidden){track();return}
+  const previous=auto,handle=doc.doc,rid=archived,name=model.value;
+  try{
+   const next=await api({op:'paper',rid,doc:handle},'auto-translate');
+   if(previous!==auto||loading||busy)return;
+   if(previous.model===name&&(next.done!==previous.done||!next.active)){
+    const {results}=await api({op:'cache',doc:handle,model:name});
+    if(previous!==auto||loading||busy||model.value!==name)return;
+    for(const [i,text] of Object.entries(results))if(parts[i]&&!parts[i].result)fill(parts[i],text);
+    if(!next.active)$('state').textContent=next.phase==='done'?'后台翻译已完成。':'后台翻译已暂停。'
+   }
+   auto=next;progress();controls()
+  }catch(e){error(e.message)}finally{track()}
+ },4000)
+}
 async function restore(){
  if(!doc)return;
  const n=page;translated=0;
@@ -101,7 +126,7 @@ async function restore(){
  const data=await api({op:'cache',doc:doc.doc,model:model.value});
  for(const [i,text] of Object.entries(data.results))if(parts[i])fill(parts[i],text);
  $('state').textContent=translated?'已恢复当前模型的译文':'转换完成，检查原文后即可翻译。';
- jump(n)
+ progress();jump(n)
 }
 async function prepare(file=null){
  if(busy||loading)return;
@@ -112,9 +137,12 @@ async function prepare(file=null){
  $('description').textContent='完成前不会调用翻译模型。';
  try{
   const data=file?await api(file,'bilingual-pdf'):await api({op:'prepare',rid:Number(params.get('rid'))});
+  archived=file?0:Number(params.get('rid'));
+  auto=archived?await api({op:'paper',rid:archived,doc:data.doc},'auto-translate'):null;
+  if(auto?.model&&Array.from(model.options).some(o=>o.value===auto.model))model.value=auto.model;
   if(file){data.title=data.title||file.name;history.replaceState(null,'',location.pathname)}
   display(data,file?1:Number(params.get('n')));
-  await restore()
+  await restore();track()
  }catch(e){
   $('welcome').textContent='未能完成转换';$('description').textContent='请选择其他 PDF，或在检查文件后重试。';
   $('state').textContent=doc?'请核对当前文献后再继续。':'';
@@ -148,6 +176,7 @@ async function translate(onlyPage){
 $('one').onclick=run(()=>translate(page));$('all').onclick=run(()=>translate(0));
 $('pause').onclick=()=>{stopping=true;$('state').textContent='完成当前段落后暂停。';controls()};
 $('open').onclick=$('pick').onclick=()=>$('file').click();
+$('locate').onclick=run(()=>api({op:'translation-show',rid:archived},'library'));
 $('file').onchange=run(async()=>{
  const f=$('file').files[0];$('file').value='';if(f)await prepare(f)
 });

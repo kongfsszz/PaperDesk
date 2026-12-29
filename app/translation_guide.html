@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>本地翻译模型教程 · PaperDesk</title>
+<link rel="icon" href="data:,">
+<script src="appearance.js"></script>
+<link rel="stylesheet" href="appearance.css">
+<link rel="stylesheet" href="translation_guide.css">
+</head>
+<body>
+<main>
+ <header><span>PaperDesk　/　使用指南</span>
+ <h1>本地翻译模型教程</h1>
+ <p>用 VoxNexus 0.6B 在 Windows 上翻译新入库的英文论文。支持 CPU 推理，翻译和生成中文 PDF 均可单独关闭。</p></header>
+ <aside><b>设置里已经有 VoxNexus？</b> 无需再次下载，直接看<a href="#enable">第 4 步</a>。只想翻译选中的文献，可以保持自动翻译关闭，从论文库点「中英对照」。</aside>
+ <section><h2><span>1</span>准备工作台和模型权限</h2>
+ <p>以下命令适用于公开发行的 Windows 版。建议使用 64 位 Python 3.10 或 3.11。将 ZIP 解压到可写目录，运行 <code>01_安装环境.cmd</code>，确认工作台能正常启动。安装可选依赖时请先退出工作台。</p>
+ <p>前往 <a href="https://huggingface.co/voxnexusai/VoxNexus-MT-0.6B" target="_blank" rel="noopener noreferrer">VoxNexus 官方模型页 ↗</a>，登录 Hugging Face，阅读许可与访问条件，按页面要求申请。取得权限后继续。模型文件约 1.28 GB，Python 依赖另占磁盘空间。发行包不含模型权重。</p></section>
+ <section><h2><span>2</span>安装 CPU 推理依赖</h2>
+ <p>在含有 <code>01_安装环境.cmd</code> 的目录打开 PowerShell。逐行运行下面的命令，依赖安装到工作台自己的 <code>.venv</code>。</p>
+ <pre><code>.\.venv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install transformers==5.14.1 huggingface_hub==1.26.0 safetensors==0.8.0 tokenizers==0.22.2
+.\.venv\Scripts\python.exe -m pip check</code></pre>
+ <p>如果提示找不到 Python，请确认当前目录正确，并先运行安装环境脚本。如果找不到对应的 torch 安装包，请检查虚拟环境使用的 Python 版本和位数。</p></section>
+ <section><h2><span>3</span>登录、下载并试译</h2>
+ <pre><code>.\.venv\Scripts\hf.exe auth login
+.\.venv\Scripts\python.exe -B -X utf8 tools\setup_vox.py</code></pre>
+ <p>第一条命令按提示在浏览器登录已获授权的账号。不要把令牌或验证码发给他人。第二条命令会请求你确认授权和安装官方推理辅助脚本。输入 <code>y</code> 后下载固定版本，校验 9 个文件，并在 CPU 上进行英译中测试。</p>
+ <p>看到含有数字 5 的中文试译和「已就绪」提示即可。模型保存在 <code>app\运行数据\VoxNexus-MT-0.6B</code>。首次加载需要等待，后续使用本地文件。公开版内置推理入口限制为最多 4 个 CPU 计算线程，空闲约 10 分钟后释放模型。</p></section>
+ <section id="enable"><h2><span>4</span>选择何时翻译</h2>
+ <ol>
+  <li>运行 <code>02_启动工作台.cmd</code>，从托盘打开首页，点击右上角「设置」。</li>
+  <li>在「后台翻译模型」中选择 <b>VoxNexus · 0.6B</b>，打开「新文献自动翻译」。设置立即生效，手动翻译仍可选其他模型。</li>
+  <li>如需单独的文件，再打开「同步生成中文 PDF」。新译稿会放在 <code>app\中文译稿</code>，原文和分类目录保持不变。</li>
+  <li>把一篇新的、具有可选英文文字的论文 PDF 放进 <code>app\00_收件箱</code>。等待归档和文字转换完成，在设置中查看进度。可以关闭浏览器，请保持托盘程序运行。</li>
+ </ol>
+ <p>在论文库点击「中英对照」阅读，或点「查看中文 PDF」预览成稿、定位文件。中文译稿按文字重新排版，保留原文题名和来源页码。图表、公式、参考文献和数字请与原件核对。</p>
+ <p>一次只处理一篇。关闭自动翻译后，完成当前段再暂停。重新开启会继续队列，未开启时入库的论文不会补译。更换模型时，未完成任务将按新模型重新读取进度。关闭生成 PDF 只影响未完成及以后的任务，不会删除已生成的文件。</p></section>
+ <section><h2>常见问题</h2>
+ <details><summary>找不到模型，或提示 401、403</summary><p>确认使用同一账号取得模型访问权限，重新登录后再执行安装脚本。只有下载、校验和试译全部成功，模型才会出现在设置中。重新启动工作台并打开设置刷新列表。</p></details>
+ <details><summary>论文已归档，为什么没有翻译？</summary><p>检查开关、后台模型和失败提示。自动任务只接收已启用时从收件箱入库、识别为英文且有文字的 PDF。中文、无法确定语种、纯扫描件、重复件、历史论文不会自动处理。扫描件请先完成 OCR，再通过「中英对照」手动翻译。若归档本身失败，请先在论文库解决原件或分类问题。</p></details>
+ <details><summary>模型中断或资源紧张怎么办？</summary><p>先关闭「新文献自动翻译」，等待当前段完成。排除模型、权限或磁盘问题后重新启用，点「重试失败项」。已保存的译文按文件、转换文本和模型分别复用。不要把中文译稿再放进收件箱。</p></details>
+ <details><summary>已经有本机推理服务怎么办？</summary><p>可使用支持 OpenAI 兼容聊天接口的本机服务。用 UTF-8 保存 <code>app\运行数据\本地翻译.json</code>，示例中的端口和模型 ID 需与本机服务一致。</p>
+ <pre><code>{
+  "port": 8080,
+  "models": {"hy-mt3": "混元 Hy-MT3 · 1.8B"}
+}</code></pre>
+ <p>内置 VoxNexus 不需要此配置。连接器请求 <code>127.0.0.1</code> 上指定端口的 <code>/v1/chat/completions</code>。仅连接可信且使用本地权重的服务，确认已关闭转发。原有归档、AI 分类和深读仍沿用各自的配置。</p></details>
+ </section>
+</main>
+</body>
+</html>

@@ -223,6 +223,7 @@ def inbox_one(a,src,snap):
         if candidate['topic']!=UNKNOWN:
             result=dict(result,topic=candidate['topic'],provisionalTopic=True,ruleEvidence=candidate['ruleEvidence'])
     rid=put(a,src,info,result,digest,[('收件箱',src)])
+    a.imported_id=rid
     a.last_record=json.loads(a.db.execute('SELECT info FROM records WHERE id=?',(rid,)).fetchone()[0])
     print('已入库',rid,result['topic'],flush=True)
     return '已入库'

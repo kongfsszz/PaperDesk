@@ -329,7 +329,7 @@ class Archive:
                         hidden.append(dict(name=p.name,reminderKey=key))
                         found.pop(p,None)
                         continue
-                    self.last_record=None
+                    self.last_record=self.imported_id=None
                     status=self.import_one(p,snap)
                     found.pop(p,None)
                     if self.dirty:self.export()
@@ -339,6 +339,12 @@ class Archive:
                     m=self.last_record
                     heading='论文已保存 · 待确认' if m['status']=='待确认' else '分类完成 · 已归档'
                     self.notice(heading,' / '.join([m['topic'],m.get('venue') or '刊会待核',m.get('year') or '年份待核'])+'\n'+m['zh'][:84])
+                if status=='已入库' and self.imported_id:
+                    try:
+                        from auto_translate import enqueue as enqueue_translation
+                        enqueue_translation(self.state,self.db,self.imported_id)
+                    except Exception as exc:
+                        print('自动翻译未能排队，归档已保留',type(exc).__name__,flush=True)
                 if status=='已入库' and (self.state/'新文献深读.json').is_file():
                     try:
                         from research import enqueue

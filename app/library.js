@@ -320,7 +320,11 @@ function draw(){
    let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
    const group=make('div','','evidence');
    if(!Desk.file){
-    if(open&&r.status!=='重复下载'&&/\.pdf$/i.test(r.path))group.append(fileButton('中英对照',()=>Desk.bilingual(r.id),'original-link'));
+    if(open&&r.status!=='重复下载'&&/\.pdf$/i.test(r.path)){
+     group.append(fileButton('中英对照',()=>Desk.bilingual(r.id),'original-link'));
+     const pdf=fileButton('查看中文 PDF',()=>Desk.preview({source:'translation',rid:r.id},1,'中文译稿 · '+(r.zh||r.title)),'original-link');
+     pdf.dataset.translated=r.id;pdf.hidden=!window.libraryHealth?.translated?.includes(Number(r.id));group.append(pdf)
+    }
     if(r.title)group.append(fileButton('翻译标题',()=>Desk.translate(r.title,'论文标题'),'original-link'));
     if(r.abstract)group.append(fileButton('翻译摘要'+(r.ended?'':'片段'),()=>Desk.translate(r.abstract,r.ended?'论文摘要':'摘要片段'),'original-link'))
    }
@@ -547,6 +551,8 @@ async function refresh(first=false){
   }
   else if(!first)window.libraryHealth=(await Desk.library({op:'health'})).health;
   if(first||!stamp||window.libraryHealth?.revision!==revision)await catalog();
+  const pdfs=new Set(window.libraryHealth?.translated||[]);
+  for(const b of document.querySelectorAll('[data-translated]'))b.hidden=!pdfs.has(Number(b.dataset.translated));
   updateHealth()
  }catch(e){report(e)}finally{polling=false}
 }

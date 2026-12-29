@@ -32,7 +32,9 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/translate": ("translate.html","text/html"),"/translate.js": ("translate.js","text/javascript"),
           "/translate.css": ("translate.css","text/css"),
           "/bilingual": ("bilingual.html","text/html"),"/bilingual.js": ("bilingual.js","text/javascript"),
-          "/bilingual.css": ("bilingual.css","text/css")}
+          "/bilingual.css": ("bilingual.css","text/css"),
+          "/translation-guide": ("translation_guide.html","text/html"),
+          "/translation_guide.css": ("translation_guide.css","text/css")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -80,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
                 or self.headers.get_content_type()!=("application/pdf" if pdf else "application/json")):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate","bilingual","bilingual-pdf")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate","bilingual","bilingual-pdf","auto-translate")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
@@ -97,6 +99,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data,dict): raise ValueError()
             if size>140000 and data.get('op')!='assist-batch':
                 return self.answer(413,{"error":"内容过长，请缩短后重试。"})
+            if self.path=="/api/auto-translate":
+                from auto_translate import options
+                return self.answer(200,options(self.server.folder,data))
             if self.path=="/api/bilingual":
                 return self.answer(200,self.server.bilingual.dispatch(data))
             if self.path=="/api/translate":
@@ -178,6 +183,8 @@ class Service(ThreadingHTTPServer):
         self.folder=Path(folder).resolve()
         from bilingual import Reader
         self.bilingual=Reader(self.folder)
+        from auto_translate import Worker
+        self.translator=Worker(self.folder,self.bilingual)
         self.review_jobs=ReviewJobs(self.folder)
         self.notice=None
         self.desktop=None
@@ -195,6 +202,10 @@ class Service(ThreadingHTTPServer):
 
     def handle_error(self,*args):
         print("本机请求未完成。")
+
+    def server_close(self):
+        self.translator.close()
+        super().server_close()
 
     def close_for_restart(self):
         self.shutdown()
@@ -230,6 +241,7 @@ def start(notice=None):
     tmp = target.with_suffix(".new")
     tmp.write_text("window.paperdeskEntrance="+json.dumps(srv.nonce)+";\n", encoding="utf-8")
     os.replace(tmp,target)
+    srv.translator.start()
     threading.Thread(target=srv.serve_forever,daemon=True).start()
     from chatvault_link import start as start_vault
     start_vault(srv.folder)

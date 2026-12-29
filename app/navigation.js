@@ -77,6 +77,7 @@ const Desk=(()=>{
  function fileAction({rid,source='original',name,digest},copy=false){
   if(file)throw Error('请从 PaperDesk 托盘打开工作台后再定位文件。');
   if(source==='inbox-preview')return library({op:copy?'inbox-path':'inbox-show',name});
+  if(source==='translation')return library({op:copy?'translation-path':'translation-show',rid});
   if(source==='supplement-open')return library({op:copy?'supplement-path':'supplement-show',rid,digest});
   if(source!=='original')throw Error('无法定位此来源的文件。');
   return library({op:copy?'original-path':'show-original',rid})
@@ -174,7 +175,7 @@ const Desk=(()=>{
    if(!text){problem.textContent='本页没有可提取的文字，请切换到有文字的页面。';problem.hidden=false;return}
    translate(text,chosen?'原文选段':'原文 · 第 '+n+' 页')
   });
-  trans.hidden=file;
+  trans.hidden=file||source.source==='translation';
   const parallel=action('中英对照',()=>bilingual(source.rid,n));
   parallel.hidden=true;
   trans.title='切换到“查看文字”后可选中一段翻译，未选择时翻译当前页';

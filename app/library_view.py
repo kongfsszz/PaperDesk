@@ -64,6 +64,13 @@ def original(state, rid):
 def dispatch(state, data):
     op = data.get('op')
     try:
+        if op in ('translation-path','translation-show'):
+            from auto_translate import pdf_file
+            path=pdf_file(state,data.get('rid'))
+            if op=='translation-path':
+                return {'path':str(path)}, JSON
+            explorer_window.show(path,select=True)
+            return {'opened':True}, JSON
         if op == 'reminder':
             from reminder_prefs import change
             return change(state, data), JSON
@@ -95,6 +102,8 @@ def dispatch(state, data):
             return {'rows': snapshot(path, 'paperExamples')}, JSON
         if op in ('catalog', 'health'):
             health = snapshot(state/'状态.js', 'libraryHealth', {})
+            from auto_translate import ready_ids
+            health['translated']=ready_ids(state)
             health['fileActions'] = True
             from reminder_prefs import muted
             from source_probe import is_supplement

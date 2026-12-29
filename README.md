@@ -76,6 +76,22 @@ Codex 的 `search_papers` 支持用 `author` 限定作者，可与 `q` 和 `arch
 
 ## 本地翻译
 
+**新文献自动翻译**　右上角「设置」可选择独立的后台模型，开启「新文献自动翻译」和可选的「同步生成中文 PDF」。两个开关默认关闭。开启后从收件箱入库的英文 PDF 先走原有分类和文字转换，再逐篇翻译。不会补译旧库、重复件或无法识别文字的扫描件。未完成任务可在下次启动时继续。手动翻译和 AI 归档配置不受影响。
+
+论文库的「中英对照」可查看进度和已有译文，生成 PDF 后会出现「查看中文 PDF」。译稿位于 `app/中文译稿`，与英文原件分开存放。原文页码会标在译稿中，图表和公式请对照原件。升级前请保留原有运行数据、论文目录和译稿目录。
+
+**安装 VoxNexus 0.6B**　先按 [官方模型页](https://huggingface.co/voxnexusai/VoxNexus-MT-0.6B) 要求阅读许可并取得访问权限。若已有该模型可直接在设置中选用。公开版可在设置中打开「本地翻译模型教程」，或双击 [app/translation_guide.html](app/translation_guide.html)。以下命令在解压根目录的 PowerShell 中运行，需先执行 `01_安装环境.cmd`，推荐 64 位 Python 3.10 或 3.11。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+.\.venv\Scripts\python.exe -m pip install transformers==5.14.1 huggingface_hub==1.26.0 safetensors==0.8.0 tokenizers==0.22.2
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\hf.exe auth login
+.\.venv\Scripts\python.exe -B -X utf8 tools\setup_vox.py
+```
+
+安装脚本经用户确认后下载约 1.28 GB 模型文件及官方推理辅助脚本，按指定版本校验后执行本地试译。成功后重新启动工作台，在「设置」选择 VoxNexus。使用该模型无需另配服务端口。
+
 **英文 PDF 中英对照**　首页点「PDF 中英对照」可选择下载的 PDF。也可在论文库、原文预览或阅读笔记里点「中英对照」，复用已转换的正文。检查转换结果后，选模型并点「翻译本页」或「翻译全文」。左右对照可连续滚动、导出 HTML 或打印为 PDF。[使用方法和保存位置](docs/workspace.md#英文-pdf-中英对照)
 
 从托盘打开首页，选择「本地翻译」即可输入或粘贴中英文。也可以在论文库点击「翻译标题」「翻译摘要」，或在原文预览中点击「翻译本页」。切换至「查看文字」后，选中文字段落即可「翻译选段」。没有可提取文字的扫描页需要先做 OCR。

@@ -57,6 +57,9 @@ def read_page(state,data):
         raise Problem('请检查文件页码。')
     if source=='original':
         content,kind=original(state,data.get('rid'))
+    elif source=='translation':
+        from auto_translate import pdf_file
+        content,kind=pdf_file(state,data.get('rid')).read_bytes(),'application/pdf'
     elif source in ('inbox-preview','supplement-open'):
         content,kind=dispatch(state,dict(data,op=source))
     else:

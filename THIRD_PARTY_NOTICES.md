@@ -21,6 +21,12 @@ PyMuPDF 和 MuPDF 的授权选项见 [Artifex 的说明](https://pymupdf.readthe
 
 用户自行安装 [CPython](https://docs.python.org/3/license.html) 和浏览器。可选的 Codex CLI、外部模型服务由用户另行配置。维护者仅在重新生成说明书时需要 [ReportLab](https://pypi.org/project/reportlab/)。这些工具均未打入 PaperDesk Windows ZIP。
 
+## 可选的本地翻译模型
+
+VoxNexus 适配器使用用户另行安装的 [PyTorch](https://github.com/pytorch/pytorch)、[Transformers](https://github.com/huggingface/transformers)、[Hugging Face Hub](https://github.com/huggingface/huggingface_hub)、[safetensors](https://github.com/huggingface/safetensors) 和 [tokenizers](https://github.com/huggingface/tokenizers)。Windows ZIP 不含这些依赖、模型权重或上游推理辅助脚本。
+
+用户可自行在 [VoxNexus-MT-0.6B 模型页](https://huggingface.co/voxnexusai/VoxNexus-MT-0.6B) 阅读模型条款并申请权限。可选安装工具下载和核验指定版本的模型文件、推理辅助脚本和随附的 `LICENSE`、`NOTICE`、`GEMMA_TERMS`，保存在本机模型目录。模型和依赖遵循各自的许可条件。
+
 ## 获取与重建 PaperDesk
 
 在[发行页](https://github.com/kongfsszz/PaperDesk/releases)选择与所用版本相同的标签，下载 **Source code (zip)**。解压后，在项目根目录运行 `python -B -X utf8 tools/package.py` 即可生成 Windows ZIP。安装与构建步骤见[维护说明](docs/maintenance.md)。
