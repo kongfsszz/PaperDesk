@@ -87,7 +87,17 @@ def options(state, data):
             return {}
         with database(state) as db:
             r = db.execute('SELECT * FROM jobs WHERE rid=?', (rid,)).fetchone()
-            if not r or r['doc'] and r['doc'] != data.get('doc'):
+            if not r:
+                return {}
+            if r['doc'] and r['doc'] != data.get('doc'):
+                # Re-segmenting the same paper changes the cache identity, but
+                # does not invalidate an earlier, independently verified PDF.
+                if r['phase']=='done' and r['layout']=='layout' and r['filename']:
+                    try:
+                        pdf_file(state,rid)
+                    except (Problem,OSError,ValueError):
+                        return {}
+                    return dict(active=False,pdf=True)
                 return {}
             config = settings(db)
             active = bool(config['enabled'] and r['phase'] in ('wait','run'))

@@ -80,3 +80,61 @@ class LayoutCacheTests(unittest.TestCase):
         self.assertFalse(self.reader.inline)
         with self.assertRaises(Problem):
             self.reader.dispatch(data)
+
+    def test_formula_order_template_and_mixed_paragraph_upgrades(self):
+        def mixed(text, template='Compare [M1] with [M2]', expressions=('K', 'N')):
+            return dict(text=text, template=template,
+                        inline=[dict(text=t, clip=[0, 1, 2, 3]) for t in expressions])
+
+        old = ['Keep', 'Order', 'Mask', 'Plain', 'Left', 'Right', 'Formula']
+        prior = dict(parts=old, groups=[7], inline={i:mixed(old[i]) for i in (0, 1, 2, 6)})
+        legacy = sha256(json.dumps(['layout-v1', 'doc', [7], old, [0, 1, 2, 6]],
+                                  ensure_ascii=False).encode()).hexdigest()
+        plain = sha256(json.dumps(['layout-v1', 'doc', [7], old],
+                                 ensure_ascii=False).encode()).hexdigest()
+        with closing(self.reader.database()) as db, db:
+            db.executemany('INSERT INTO results VALUES(?,?,?,?)', [
+                (legacy, model, i, model+str(i)) for model in 'ab' for i in range(7)])
+            db.execute('INSERT INTO results VALUES(?,?,?,?)', (plain, 'a', 3, 'older'))
+
+        doc = layout(old)
+        doc['prior_layout'] = prior
+        doc['previous'] = dict(groups=[7], parts=old)
+        blocks = doc['pages'][0]['blocks']
+        for i in prior['inline']:
+            blocks[i] = mixed(old[i])
+        # Same formulas, slightly different clipping geometry: no retranslation.
+        blocks[0]['inline'][0]['clip'][1] = 0.75
+        self.assertEqual(self.reader.register_layout('doc', doc), legacy)
+        blocks[1] = mixed(old[1], expressions=('N', 'K'))
+        changed = self.reader.register_layout('doc', doc)
+        self.assertNotEqual(changed, legacy)
+        self.assertNotIn(1, self.cache(changed))
+        blocks[2] = mixed(old[2], template='[M1] compared with [M2]')
+        revised = self.reader.register_layout('doc', doc)
+        self.assertNotEqual(revised, changed)
+        self.assertNotIn(2, self.cache(revised))
+        blocks[6] = dict(text='Formula')
+        blocks[4:6] = [dict(text='Left Right')]
+        blocks.insert(0, dict(text='Intro'))
+        new = self.reader.register_layout('doc', doc)
+        self.assertEqual(self.cache(new), {1:'a0', 4:'a3'})
+        self.assertEqual(self.cache(new, 'b'), {1:'b0', 4:'b3'})
+        self.assertEqual(self.cache(legacy, 'b')[2], 'b2')
+        self.reader.dispatch(dict(op='clear', doc=new, model='a'))
+        self.assertEqual(self.reader.register_layout('doc', doc), new)
+        self.assertEqual(self.cache(new), {})
+        self.assertEqual(self.cache(new, 'b'), {1:'b0', 4:'b3'})
+
+    def test_prior_clear_does_not_revive_still_older_layout(self):
+        legacy = self.reader.register_layout('source', layout(['Keep']))
+        self.reader.dispatch(dict(op='part', doc=legacy, model='a', part=0))
+        prior = layout(['Keep', 'Other'])
+        prior['previous'] = dict(groups=[1], parts=['Keep'])
+        old = self.reader.register_layout('source', prior)
+        self.assertEqual(self.cache(old), {0:'a:Keep'})
+        self.reader.dispatch(dict(op='clear', doc=old, model='a'))
+        doc = layout(['Keep', 'Revised'])
+        doc.update(prior_layout=dict(groups=[2], parts=['Keep','Other'], inline={}),
+                   previous=prior['previous'])
+        self.assertEqual(self.cache(self.reader.register_layout('source', doc)), {})

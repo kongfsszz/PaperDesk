@@ -19,7 +19,8 @@ async function api(data,path='bilingual'){
  if(res.ok&&path==='layout-pdf'&&data.op==='pdf'){
   if(!res.headers.get('Content-Type')?.startsWith('application/pdf'))throw Error('未能获取原版式 PDF，请重试。');
   const count=key=>{const value=res.headers.get(key);return value!==null&&/^\d+$/.test(value)?Number(value):null};
-  return {blob:await res.blob(),replaced:count('X-Layout-Replaced'),fallback:count('X-Layout-Fallback')}
+  const kept=(res.headers.get('X-Layout-Fallback-Pages')||'').split(',').filter(n=>/^\d+$/.test(n));
+  return {blob:await res.blob(),replaced:count('X-Layout-Replaced'),fallback:count('X-Layout-Fallback'),kept}
  }
  const obj=await res.json();
  if(!res.ok)throw Error(obj.error||'处理失败，请重试。');
@@ -79,7 +80,7 @@ $('num').onchange=()=>jump(Number($('num').value));
 $('num').onkeydown=e=>{if(e.key==='Enter')$('num').blur()};
 function display(data,n){
  doc=data;parts=[];sheets=[];translated=0;layoutPaused=false;
- $('layoutHint').textContent=data.layout?'此处仅对照可安全替换的正文。图表、公式和复杂区域请查看原版式 PDF。':
+ $('layoutHint').textContent=data.layout?'含公式的正文按段对照。译文中的 ⟦ ⟧ 标出公式位置，准确符号和上下标请看原版式 PDF。':
   '原版式 PDF 按版面重新分段，与普通对照分开缓存。图表、公式和复杂区域保留原文。';
  $('title').textContent=data.title;$('title').title=data.title;document.title=data.title+' · 中英对照';
  $('total').textContent=$('num').max=data.pages.length;
@@ -226,11 +227,14 @@ async function layoutPdf(prepared=null){
    return
   }
   layoutJob.rendering=true;controls();$('state').textContent='正在将译文放回原始版面…';
-  const {blob,replaced,fallback}=await api({...request,op:'pdf'},'layout-pdf');
+  const {blob,replaced,fallback,kept}=await api({...request,op:'pdf'},'layout-pdf');
   download(blob,'-原版式中文译稿.pdf');
   const counts=[];
   if(replaced!==null)counts.push('已替换 '+replaced+' 段');
-  if(fallback)counts.push(fallback+' 段因空间或符号核对未通过而保留原文');
+  if(fallback){
+   const pages=kept.length?'（第 '+kept.join('、')+' 页'+(kept.length===12?'等':'')+'）':'';
+   counts.push(fallback+' 段为保护版面保留原文'+pages+(doc.doc===plan.doc?'，可在对照栏查看译文':''))
+  }
   $('state').textContent='原版式 PDF 已生成'+(counts.length?'，'+counts.join('，'):'')+'。未纳入翻译的图表、公式和复杂区域会保留原文。'
  }catch(e){
   layoutPaused=layoutJob.done>0;

@@ -17,7 +17,7 @@ appearance.css appearance.js library.css library.js library_examples.js navigati
 paper.css paper.html paper.js
 local_translation.py translate.html translate.css translate.js bilingual.py bilingual.html bilingual.css bilingual.js
 auto_translate.py chinese_pdf.py vox_local.py translation_guide.html translation_guide.css
-layout_jobs.py layout_pdf.py
+layout_jobs.py layout_pdf.py layout_flow.py prose_math.py display_context.py
 review.css review.html review.js settings.html ui.css ui.js 待确认核对.html 模型设置.html 研究工作台.html 首页.html 论文库.html 论文写作.html
 chatvault_link.py workspace.py workspace.html workspace.js workspace.css writing_match.py claim_review.py citations.py references.js"""
 FILES = [

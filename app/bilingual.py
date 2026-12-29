@@ -77,6 +77,13 @@ def _layout_handle(digest, groups, parts, inline=()):
     return sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
 
 
+def _formula_keys(inline):
+    """Only the masking template and ordered original expressions affect translation."""
+    return {idx: (block.get('template'), tuple(
+        item['text'] if isinstance(item, dict) else item for item in block['inline']))
+        for idx, block in inline.items()}
+
+
 def _page_positions(groups, parts):
     """Only a unique occurrence on the same source page can be reused."""
     positions = {}
@@ -120,22 +127,39 @@ class Reader:
         parts = [block['text'] for block in blocks]
         inline = {i: block for i, block in enumerate(blocks) if 'inline' in block}
         groups = [len(page['blocks']) for page in document['pages']]
-        handle = _layout_handle(digest, groups, parts, inline)
-        previous = document.get('previous')
-        if previous and (self.state/'对照翻译.sqlite3').is_file():
-            self._reuse_layout(digest, previous, handle, groups, parts, inline)
+        formulas = _formula_keys(inline)
+        prior = document.get('prior_layout')
+        # v1.0.17 used only the positions of mixed blocks. Keep that identity
+        # for a known identical plan, including existing automatic PDF links.
+        if prior and prior['groups'] == groups and prior['parts'] == parts and (
+                _formula_keys(prior.get('inline', {})) == formulas):
+            handle = _layout_handle(digest, groups, parts, inline)
+        elif formulas or prior:
+            key = ['layout-v2', digest, groups, parts, sorted(formulas.items())]
+            handle = sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+        else:
+            handle = _layout_handle(digest, groups, parts)
+        versions = [v for v in (prior, document.get('previous')) if v]
+        if versions and (self.state/'对照翻译.sqlite3').is_file():
+            self._reuse_layout(digest, versions, handle, groups, parts, formulas)
         self._remember(handle, parts, inline)
         return handle
 
-    def _reuse_layout(self, digest, previous, handle, groups, parts, inline):
-        old_groups, old_parts = previous['groups'], previous['parts']
-        if len(old_groups) != len(groups) or sum(old_groups) != len(old_parts):
-            return
-        old = _layout_handle(digest, old_groups, old_parts)
-        if old == handle:
+    def _reuse_layout(self, digest, versions, handle, groups, parts, formulas):
+        sources = {}
+        for version in versions:
+            counts, texts = version['groups'], version['parts']
+            if len(counts) != len(groups) or sum(counts) != len(texts):
+                continue
+            original = version.get('inline', {})
+            old = _layout_handle(digest, counts, texts, original)
+            if old != handle:
+                sources.setdefault(old, (counts, texts, _formula_keys(original)))
+        if not sources:
             return
         with closing(self.database()) as db, db:
-            if not db.execute('SELECT 1 FROM results WHERE doc=? LIMIT 1', (old,)).fetchone():
+            if not any(db.execute('SELECT 1 FROM results WHERE doc=? LIMIT 1', (old,)).fetchone()
+                       for old in sources):
                 return
             # Claim and copy in one transaction. Clearing the new layout must stay
             # effective even when a previous layout still has translations.
@@ -143,14 +167,20 @@ class Reader:
             if not db.execute('INSERT OR IGNORE INTO layout_migrations VALUES(?)', (handle,)).rowcount:
                 return
             new = _page_positions(groups, parts)
-            remap = {}
-            for key, src in _page_positions(old_groups, old_parts).items():
-                dest = new.get(key)
-                if src is not None and dest is not None and dest not in inline:
-                    remap[src] = dest
-            rows = db.execute('SELECT model,part,translation FROM results WHERE doc=?', (old,))
-            db.executemany('INSERT OR IGNORE INTO results(doc,model,part,translation) VALUES(?,?,?,?)',
-                           ((handle, model, remap[src], value) for model, src, value in rows if src in remap))
+            for old, (counts, texts, old_formulas) in sources.items():
+                remap = {}
+                for key, src in _page_positions(counts, texts).items():
+                    dest = new.get(key)
+                    if (src is not None and dest is not None
+                            and old_formulas.get(src) == formulas.get(dest)):
+                        remap[src] = dest
+                rows = db.execute('SELECT model,part,translation FROM results WHERE doc=?', (old,))
+                db.executemany('INSERT OR IGNORE INTO results(doc,model,part,translation) VALUES(?,?,?,?)',
+                               ((handle, model, remap[src], value) for model, src, value in rows if src in remap))
+                # A cleared result must stay cleared even when a pre-v1.0.17
+                # copy still exists. The newer layout has already imported it.
+                if db.execute('SELECT 1 FROM layout_migrations WHERE doc=?', (old,)).fetchone():
+                    break
 
     def _remember(self, handle, parts, inline=None):
         with self.lock:

@@ -6,6 +6,9 @@ import unicodedata
 
 import fitz
 from providers import Problem
+from display_context import join_display
+from layout_flow import combine, separate, tall_paragraphs
+from prose_math import plain_inline
 
 MAX_PAGES = 1600
 MAX_TEXT = 4_000_000
@@ -41,7 +44,7 @@ def _spaced(span):
     return ''.join(out)
 
 
-def _inline(lines):
+def _inline(lines,min_words=5):
     # Keep the original glyphs of each inline expression as one indivisible item.
     # CMR digits/braces share the baseline with CMMI variables in TeX PDFs.
     formulae=[]
@@ -103,7 +106,7 @@ def _inline(lines):
     masked=_norm(re.sub(r'(?<=[A-Za-z])-\s*\n(?=[a-z])','', '\n'.join(rows)))
     prose=_MARK.sub(' ',masked)
     if (not formulae or len(_MARK.findall(masked))!=len(formulae) or
-            len(re.findall('[a-zA-Z]{2,}',prose))<5 or
+            len(re.findall('[a-zA-Z]{2,}',prose))<min_words or
             re.search(r'[\ufffd\ue000-\uf8ff∫∏∑√∂∇∮=⟦⟧]',prose)):
         return
     return dict(inline=formulae,template=masked)
@@ -119,10 +122,25 @@ def translate_inline(block,translate):
         answer=translate(text).translate(str.maketrans('［］','[]'))
         if ('⟦' not in answer and '⟧' not in answer and
                 Counter(_MARK.findall(answer))==Counter(_MARK.findall(text))):
-            return _MARK.sub(restore,answer)
+            value=_MARK.sub(restore,answer)
+            if 'segments' not in block:
+                return value
+            regions=separate(block,value)
+            if regions and all(re.search(r'[\u3400-\u9fff]',_FORMULA.sub('',s)) for s in regions):
+                return value
     result=attempt(src)
     if result:
         return result
+    if 'segments' in block:
+        # An intact full-paragraph pass is preferred. If an equation boundary
+        # was lost, retry complete adjoining clauses before splitting any words.
+        pieces=[]
+        fixed=iter(item for item in formulas if item.get('fixed'))
+        for n,part in enumerate(block['segments']):
+            if n:
+                pieces.append('⟦'+next(fixed)['text']+'⟧')
+            pieces.append(translate_inline(part,translate) if 'inline' in part else translate(part['text']))
+        return ''.join(pieces)
     # Retry only when the model omitted or duplicated a marker. Keep formula-only
     # runs local, translating the intervening words without touching the symbols.
     segments=[]
@@ -240,7 +258,7 @@ def _compatible(prev,line,first,body):
             and not re.search(r'[.!?:。]\s*$',prev['text']))
 
 
-def _candidate(lines,body,enhance=False):
+def _candidate(lines,body,enhance=False,paragraphs=False):
     text=_join(lines)
     first=lines[0]
     fs=first['size']
@@ -256,6 +274,8 @@ def _candidate(lines,body,enhance=False):
         return
     math=sum(l['math'] for l in lines)
     protected=_inline(lines) if enhance and math and not _CAPTION.match(text) else None
+    if paragraphs and not math and not _CAPTION.match(text):
+        protected=plain_inline(lines)
     if not protected and (re.search(r'[\ufffd\ue000-\uf8ff∫∏∑√∂∇∮]',text)
                           or text.count('=')>1 or math>max(1,latin*.10)):
         return
@@ -340,7 +360,8 @@ def _stitch(lines,body,center):
     return merged
 
 
-def _convert(page,all_lines,enhance=False):
+def _convert(page,all_lines,enhance=False,paragraphs=False):
+    source_lines=all_lines
     if not all_lines or page.rotation or len(all_lines)>4000:
         return [],len(all_lines)
     hist=Counter()
@@ -375,7 +396,7 @@ def _convert(page,all_lines,enhance=False):
         nonlocal retained
         if not groups:
             return
-        block=_candidate(groups,body,enhance)
+        block=_candidate(groups,body,enhance,paragraphs)
         if block:
             if groups[0].get('initial'):
                 block['bands'][:1]=groups[0]['initial']
@@ -427,12 +448,25 @@ def _convert(page,all_lines,enhance=False):
         continuation=(enhance and groups and line['math'] and line['box'].height>fs*1.6
                       and abs(groups[-1]['box'].x0-box.x0)<body*.2 and box.width>body*12
                       and .95*fs<line['baseline']-groups[-1]['baseline']<1.4*fs)
+        # A short final word can sit left of the indented first line and have
+        # no horizontal overlap with it, just before a displayed equation.
+        if paragraphs and groups and re.fullmatch(r'(?:as|by|below|follows)[:.]?',text):
+            prev=groups[-1]
+            continuation=(prev['group']==line['group'] and prev['box'].width>fs*8 and
+                          abs(prev['box'].x0-box.x0)<fs*1.7 and abs(prev['size']-fs)<fs*.15
+                          and .8*fs<line['baseline']-prev['baseline']<1.6*fs)
         if groups and (not continuation and not _compatible(groups[-1],line,groups[0],body) or len(groups)>=50 or
                        enhance and ((_heading(text) and line['size']>=body*.9) or
                                     (_heading(groups[-1]['text']) and groups[-1]['size']>=body*.9))):
             finish()
         groups.append(line)
     finish()
+    if paragraphs:
+        stop=next((i for i,l in enumerate(source_lines) if _REFS.fullmatch(l['text'])),len(source_lines))
+        prose=source_lines[:stop]
+        candidates=tall_paragraphs(page,prose,candidates,_overhangs(page),_inline,_line,
+                                   lambda l:_grid(l,rules))
+        candidates=join_display(page,prose,candidates,combine)
     return candidates,retained
 
 
@@ -446,6 +480,7 @@ def prepare(content):
     """Return translatable groups after the entire source has been converted."""
     pages=[]
     previous={'groups':[],'parts':[]}
+    prior={'groups':[],'parts':[],'inline':{}}
     references=False
     count=retained=length=old_length=0
     with fitz.open(stream=content,filetype='pdf') as pdf:
@@ -468,9 +503,17 @@ def prepare(content):
                 references=False
             if references:
                 blocks,kept=[],len(lines)
+                prior_blocks=[]
             else:
-                blocks,kept=_convert(page,lines,True)
+                prior_blocks,_=_convert(page,lines,True)
+                blocks,kept=_convert(page,lines,True,True)
                 references=any(_REFS.fullmatch(l['text']) for l in lines)
+            prior['groups'].append(len(prior_blocks))
+            for b in prior_blocks:
+                if 'inline' in b:
+                    prior['inline'][len(prior['parts'])]=dict(template=b['template'],
+                        inline=[{'text':item['text']} for item in b['inline']])
+                prior['parts'].append(b['text'])
             retained+=kept
             for block in blocks:
                 block['id']=count
@@ -482,7 +525,7 @@ def prepare(content):
     if not count:
         raise Problem('未找到能安全替换的英文正文。扫描件或轮廓文字请先做 OCR，或使用文字对照。')
     return dict(title=title[:500],pages=pages,retained=retained,source=sha256(content).hexdigest(),
-                previous=previous)
+                previous=previous,prior_layout=prior)
 
 
 def _wrap(text, widths, limit):
@@ -723,6 +766,7 @@ def render(content, document, results):
     if sha256(content).hexdigest()!=document['source']:
         raise Problem('文献原件已变化，无法复用旧版面。')
     replaced=fallback=0
+    kept_pages=set()
     font=fitz.Font('cjk')
     with fitz.open(stream=content,filetype='pdf') as pdf, fitz.open(stream=content,filetype='pdf') as original:
         for record in document['pages']:
@@ -735,23 +779,30 @@ def render(content, document, results):
                 translated=results.get(block['id'])
                 if not translated:
                     raise Problem('文献还有未完成的译段。')
-                fit=_fit(block,translated,font)
-                # If the only safe band is thinner than a point, keep the
-                # paragraph intact instead of clipping a neighboring radical.
-                clash=any(glyph.intersects(fitz.Rect(mark)) and glyph.y0<=mark[1]+1
-                          for glyph in overhangs for item in block.get('inline',[])
-                          for mark in item['marks'])
-                if fit is None or clash:
+                segments=block.get('segments',[block])
+                values=separate(block,translated) if 'segments' in block else [translated]
+                ready=[]
+                for region,value in zip(segments,values or ()):
+                    fit=_fit(region,value,font)
+                    clash=any(glyph.intersects(fitz.Rect(mark)) and glyph.y0<=mark[1]+1
+                              for glyph in overhangs for item in region.get('inline',[])
+                              for mark in item['marks'])
+                    if fit is None or clash:
+                        break
+                    ready.append((region,*fit))
+                # One unsafe section must not leave half of a sentence in English.
+                if len(ready)!=len(segments):
                     fallback+=1
+                    kept_pages.add(record['page'])
                 else:
-                    jobs.append((block,*fit))
+                    jobs.extend(ready)
+                    replaced+=1
             if not jobs:
                 continue
             _rewrite(page,jobs,font,original,overhangs)
-            replaced+=len(jobs)
         if not replaced:
             raise Problem('未找到可安全放入原版面的译文，请改用文字对照。')
-        document.update(replaced=replaced,fallback=fallback)
+        document.update(replaced=replaced,fallback=fallback,fallback_pages=sorted(kept_pages))
         pdf.set_metadata(dict(pdf.metadata,title=(document.get('title') or 'PDF')+' · 原版式中文译稿',
                               subject='PaperDesk 本机机器翻译，复杂区域保留原文，引用请核对原件。'))
         pdf.subset_fonts()

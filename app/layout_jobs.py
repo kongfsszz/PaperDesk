@@ -145,6 +145,8 @@ class LayoutJobs:
             self._touch(plan)
             results = self.reader.dispatch(dict(op='cache',doc=handle,model=model))['results']
             content = self.render(plan,results)
-            return content, {'X-Layout-Fallback':int(plan.document.get('fallback',0)),
+            pages=plan.document.get('fallback_pages',[])
+            return content, {'X-Layout-Fallback-Pages':','.join(map(str,pages[:12])),
+                             'X-Layout-Fallback':int(plan.document.get('fallback',0)),
                              'X-Layout-Replaced':int(plan.document.get('replaced',plan.count))}
         raise Problem('未知的版面翻译操作。')
