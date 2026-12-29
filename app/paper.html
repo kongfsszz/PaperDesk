@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>论文主页 · PaperDesk</title>
+<script src="/appearance.js"></script>
+<link rel="stylesheet" href="/appearance.css">
+<link rel="stylesheet" href="/paper.css">
+<link rel="stylesheet" href="/navigation.css">
+<script defer src="/navigation.js"></script>
+<script defer src="/paper.js"></script>
+</head>
+<body>
+<header id="desk-header" data-view="paper"></header>
+<main id="paper">
+ <nav class="trail" aria-label="文献位置"><a href="/library">论文库</a><span>/</span><span id="number"></span></nav>
+ <p id="state" role="status">正在读取文献…</p>
+ <article id="profile" hidden>
+  <header class="cover">
+   <div>
+    <div id="meta" class="row"></div>
+    <h1></h1>
+    <p id="original-title" lang="en" hidden></p>
+    <div id="authors"></div>
+    <div id="paper-actions" class="row"></div>
+   </div>
+   <button id="thumbnail" type="button" title="预览原文首页" aria-label="预览原文首页" hidden></button>
+  </header>
+  <nav id="paper-tabs" aria-label="本篇论文">
+   <a id="home-tab">论文主页</a>
+   <a id="deep-tab">论文深读</a>
+   <a id="params"></a>
+  </nav>
+  <div id="overview" class="columns">
+   <div id="abstract" class="panel"></div>
+   <aside>
+    <section id="recent" class="panel"></section>
+    <section id="details" class="panel"></section>
+   </aside>
+  </div>
+  <div id="deep-reading" hidden>
+   <section class="panel">
+    <div class="row between"><h2>AI 中文深读</h2><button id="analyze" class="primary" type="button"></button></div>
+    <p id="analysis-state" class="muted" role="status"></p>
+    <div id="analysis"></div>
+   </section>
+   <div id="evidence" class="panel"></div>
+  </div>
+ </article>
+</main>
+<dialog id="context" aria-labelledby="context-title">
+ <header class="row between"><h2 id="context-title"></h2><button id="close" type="button">关闭</button></header>
+ <div id="content"></div>
+</dialog>
+</body>
+</html>

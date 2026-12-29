@@ -301,7 +301,9 @@ function draw(){
    ['文献 '+r.id,r.topic||'方向待定',r.venue||'刊会待定',r.year||'发表年待定'].forEach((s,i)=>{if(i)trail.append(make('span','　/　'));trail.append(document.createTextNode(s))});
    body.append(trail);
    const open=!sample&&r.exists&&/^(论文库|待确认|重复下载)\//.test(r.path)&&!r.path.includes('..'+'/')&&/\.(pdf|caj)$/i.test(r.path);
-   const title=open?original((r.zh||r.title)+' ↗',r):make('strong',r.zh||r.title);
+   const profile=open&&r.status!=='重复下载';
+   const title=profile?make('a',r.zh||r.title||r.original):open?original((r.zh||r.title)+' ↗',r):make('strong',r.zh||r.title);
+   if(profile){title.href=Desk.paperUrl(r.id);title.title='打开论文主页'}
    title.classList.add('title');
    body.append(title);
    if(r.zh&&r.zh!==r.title)body.append(make('p',r.title,'original'));
@@ -320,8 +322,11 @@ function draw(){
    let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
    const group=make('div','','evidence');
    if(!Desk.file){
+    if(profile)group.append(original('查看原文',r));
     if(open&&r.status!=='重复下载'&&/\.pdf$/i.test(r.path)){
-     group.append(fileButton('中英对照',()=>Desk.bilingual(r.id),'original-link'));
+     const translatePdf=fileButton('原版式翻译',()=>Desk.translatePdf(r.id),'layout-translate');
+     translatePdf.title='翻译整篇 PDF，保留原版式并自动下载';
+     group.append(translatePdf,fileButton('中英对照',()=>Desk.bilingual(r.id),'original-link'));
      const pdf=fileButton('查看中文 PDF',()=>Desk.preview({source:'translation',rid:r.id},1,'中文译稿 · '+(r.zh||r.title)),'original-link');
      pdf.dataset.translated=r.id;pdf.hidden=!window.libraryHealth?.translated?.includes(Number(r.id));group.append(pdf)
     }
@@ -366,7 +371,7 @@ function draw(){
      const confirmLink=internal('核对或删除','review','#paper='+r.id);confirmLink.className='action';info.append(confirmLink);
      if(!Desk.file&&r.reminderKey)info.append(make('br'),reminderButton(r,!!isMuted(r),'original-link'))
     }
-    const study=internal('深读与参数','find','#paper='+r.id);if(r.status!=='待确认')study.className='action';info.append(study)
+    const study=make('a','论文深读');study.href=Desk.paperUrl(r.id,true);if(r.status!=='待确认')study.className='action';info.append(study)
     if(r.status==='已归档')info.append(make('br'),internal('阅读与笔记','writing','#notes&rid='+r.id))
    }else if(sample)info.append(internal('用模型分析','settings','#paper='+encodeURIComponent(r.title)));
    el.append(body,info);list.append(el);count++;
@@ -468,7 +473,7 @@ function homePapers(){
  for(const r of papers.slice(0,6)){
   const title=r.zh||r.title||r.original||'未命名文献';
   const detail=['文献 '+r.id,r.venue,r.year,r.topic].filter(Boolean).join('  ·  ');
-  const url=Desk.url('writing')+'#notes&rid='+r.id;
+  const url=Desk.paperUrl(r.id);
   list.append(homeItem('paper',title,detail,url,r.date||''))
  }
  if(!papers.length)list.append(make('p','还没有已归档文献。将论文放入收件箱，完成归档后就会显示在这里。','home-empty'));

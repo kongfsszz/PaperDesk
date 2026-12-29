@@ -4,6 +4,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -27,6 +28,7 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/navigation.js": ("navigation.js","text/javascript"),"/navigation.css": ("navigation.css","text/css"),
           "/library": ("论文库.html","text/html"),"/library.js": ("library.js","text/javascript"),
           "/library.css": ("library.css","text/css"),
+          "/paper.js": ("paper.js","text/javascript"),"/paper.css": ("paper.css","text/css"),
           "/workspace": ("workspace.html","text/html"),"/workspace.css": ("workspace.css","text/css"),
           "/workspace.js": ("workspace.js","text/javascript"),
           "/references.js": ("references.js","text/javascript"),
@@ -72,10 +74,13 @@ class Handler(BaseHTTPRequestHandler):
         if not self.host_ok(): return self.answer(403,{})
         if self.path=="/ready.svg":
             return self.answer(200,b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" id="paperdesk-local-v1"/>',"image/svg+xml")
-        if self.path not in ASSETS:
+        if re.fullmatch(r"/library/paper/[1-9][0-9]{0,9}",self.path):
+            name,kind="paper.html","text/html"
+        elif self.path in ASSETS:
+            name,kind=ASSETS[self.path]
+        else:
             return self.answer(404,{})
         self.server.last=time.monotonic()
-        name,kind=ASSETS[self.path]
         body=(HERE/name).read_bytes()
         self.answer(200,body,kind)
 

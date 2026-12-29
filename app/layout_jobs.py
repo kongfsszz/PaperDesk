@@ -126,8 +126,11 @@ class LayoutJobs:
                 self.active.move_to_end(key)
                 while len(self.active) > 2:
                     self.active.popitem(last=False)
-            return dict(doc=plan.handle,count=plan.count,completed=sorted(results),
+            info = dict(doc=plan.handle,count=plan.count,completed=sorted(results),
                         retained=plan.document.get('retained',0))
+            if data.get('preview') is True:
+                info['reading'] = plan.reading()
+            return info
         handle = data.get('doc')
         key = (handle,model)
         with self.lock:
@@ -136,8 +139,8 @@ class LayoutJobs:
             self.active.move_to_end(key)
             plan = self.active[key]
         if op == 'part':
-            self.part(plan, model, data.get('part'))
-            return {'ok':True}
+            translation = self.part(plan, model, data.get('part'))
+            return {'ok':True, 'translation':translation}
         if op == 'pdf':
             self._touch(plan)
             results = self.reader.dispatch(dict(op='cache',doc=handle,model=model))['results']

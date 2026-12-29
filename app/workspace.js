@@ -221,7 +221,8 @@ function renderPage(){
  }
  field.max=count;val('pages',count);
  show('zoom',!asText);show('textMode',paper.format==='PDF');val('textMode',asText?'查看原页':'查看文字');
- show('bilingual',paper.format==='PDF');show('excerpt',words);canvas.classList.toggle('words',words);
+ show('bilingual',paper.format==='PDF');show('translatePdf',paper.format==='PDF');
+ show('excerpt',words);canvas.classList.toggle('words',words);
  const fragment=document.createDocumentFragment();
  for(let i=1;i<=count;i++){
   const sheet=el('div',undefined,'note-sheet');sheet.dataset.page=i;
@@ -342,6 +343,7 @@ $('number').onkeydown=e=>{if(e.key==='Enter')$('number').blur()};
 click('zoom',()=>reader.zoom());
 click('textMode',()=>{asText=!asText;return renderPage()});
 click('bilingual',()=>Desk.bilingual(paper.id,page));
+click('translatePdf',()=>Desk.translatePdf(paper.id,page));
 click('openOriginal',()=>Desk.openOriginal(paper.id,page,paper.zh||paper.title));
 click('locateOriginal',()=>Desk.locateFile({rid:paper.id},$('locateOriginal')));
 let copyOriginal;

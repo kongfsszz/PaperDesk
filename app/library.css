@@ -26,6 +26,8 @@ article aside{text-align:right;font-size:13px;color:var(--pd-muted)}.label{displ
 button.original-link{background:none;border:0;padding:0;text-align:left;font:inherit;color:var(--pd-accent)}
 button.original-link:hover{text-decoration:underline;text-underline-offset:4px}
 button.original-link:disabled{opacity:.65;cursor:wait}
+button.layout-translate{background:var(--pd-accentSoft);color:var(--pd-accent);border:1px solid var(--pd-accentEdge);padding:4px 10px;border-radius:7px;font:inherit;font-weight:600}
+button.layout-translate:hover{background:var(--pd-accent);border-color:var(--pd-accent);color:var(--pd-onAccent)}
 .inbox-issue{font-size:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 16px}
 .inbox-issue>div:first-child{flex:1 1 380px;min-width:0}
 .inbox-issue+.inbox-issue{margin-top:12px;padding-top:12px;border-top:1px solid var(--pd-warnEdge)}
@@ -45,6 +47,8 @@ article aside .remove-copy{margin-top:10px}
 button.remove-copy:hover{background:var(--pd-errorSoft)}
 .file-dialog button:disabled,.inbox-issue button:disabled,button.remove-copy:disabled{opacity:.65;cursor:wait}
 article button.original-link.title{font-size:18px;font-weight:600;color:var(--pd-ink);line-height:1.45}
+article a.title{text-decoration:none;width:fit-content}
+article a.title:hover{color:var(--pd-accent);text-decoration:underline;text-underline-offset:4px}
 @media(max-width:850px){article button.original-link.title{font-size:16px}}
 
 /* Home uses the shared appearance. */

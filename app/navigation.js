@@ -26,6 +26,7 @@ const Desk=(()=>{
   writing:['论文写作','./论文写作.html','/workspace']
  };
  const url=key=>sections[key][file?1:2];
+ const paperUrl=(id,deep=false)=>file?url('find')+'#'+(deep?'paper':'profile')+'='+id:'/library/paper/'+id+(deep?'#deep':'');
  const make=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;if(text)e.textContent=text;return e};
  // An explicit number is always exact. Keep unmatched bare numbers searchable as text (e.g. years).
  function paperNumber(input,items){
@@ -53,8 +54,10 @@ const Desk=(()=>{
   }
  }
  function active(key){
-  for(const item of nav.querySelectorAll('[data-section]')){
-   if(item.dataset.section===key)item.setAttribute('aria-current','page');
+  const parent=!file&&['card','paper'].includes(key)?'library':key;
+  sub.hidden=file||!['library','card'].includes(key);
+  for(const item of [...nav.children,...sub.children]){
+   if(item.dataset.section===(item.parentNode===sub?key:parent))item.setAttribute('aria-current','page');
    else item.removeAttribute('aria-current')
   }
  }
@@ -133,12 +136,19 @@ const Desk=(()=>{
   window.addEventListener('message',send);
   const timer=setTimeout(clear,15000)
  }
- function bilingual(rid,page=1){
+ function bilingual(rid,page=1,layout=false){
   if(file||!ticket){alert('请从托盘重新打开工作台后查看中英对照。');return}
   const params=new URLSearchParams({rid:String(rid),n:String(page)});
-  const popup=window.open('/bilingual#'+params,'_blank','popup,width=1290,height=920,resizable=yes,scrollbars=yes');
+  // A popup gets its own initial copy of sessionStorage. A link or reload must
+  // never be enough to start an inference job or download a PDF.
+  let popup;
+  try{
+   if(layout)sessionStorage.setItem('paperdesk.layoutOnce',String(rid));
+   popup=window.open('/bilingual#'+params,'_blank','popup,width=1290,height=920,resizable=yes,scrollbars=yes')
+  }finally{if(layout)sessionStorage.removeItem('paperdesk.layoutOnce')}
   if(!popup)alert('请允许本机工作台打开中英对照窗口。')
  }
+ function translatePdf(rid,page=1){bilingual(rid,page,true)}
  function openOriginal(rid,page=1,title=''){
   return preview({rid},page,title||'文献 '+rid)
  }
@@ -177,7 +187,9 @@ const Desk=(()=>{
   });
   trans.hidden=file||source.source==='translation';
   const parallel=action('中英对照',()=>bilingual(source.rid,n));
-  parallel.hidden=true;
+  const layout=action('原版式翻译',()=>translatePdf(source.rid,n));
+  layout.title='翻译整篇 PDF，保留原版式并自动下载';
+  parallel.hidden=layout.hidden=true;
   trans.title='切换到“查看文字”后可选中一段翻译，未选择时翻译当前页';
   trans.onmousedown=e=>e.preventDefault();
   const selectionChanged=()=>{
@@ -202,7 +214,7 @@ const Desk=(()=>{
    prev.disabled=!count||n<=1;next.disabled=n>=count;
    const data=loaded.get(n);
    trans.disabled=!data;
-   parallel.hidden=file||!source.rid||!!source.source||data?.kind!=='PDF';
+   parallel.hidden=layout.hidden=file||!source.rid||!!source.source||data?.kind!=='PDF';
    mode.hidden=!textMode&&(!data?.image||!data?.text.trim());
    mode.textContent=textMode?'查看原页':'查看文字';
    zoom.hidden=textMode||!data?.image
@@ -339,7 +351,7 @@ const Desk=(()=>{
    if(launch?.isConnected)launch.focus({preventScroll:true});
    window.scrollTo(...previous)
   };
-  controls();nav.append(prev,field,total,next,zoom,mode,trans,parallel,locate,pathButton(source));bar.append(name,nav,close);
+  controls();nav.append(prev,field,total,next,zoom,mode,trans,parallel,layout,locate,pathButton(source));bar.append(name,nav,close);
   stage.append(status);dlg.append(bar,problem,stage);
   document.body.append(dlg);document.documentElement.classList.add('pd-reading');dlg.showModal();
   if(file){status.textContent='请从 PaperDesk 托盘打开论文库，以便在浏览器内查看原文。';return}
@@ -360,6 +372,7 @@ const Desk=(()=>{
  svg.append(path);logo.prepend(svg);
  nav.setAttribute('aria-label','工作台主导航');
  for(const [key,[label]] of Object.entries(sections)){
+  if(!file&&key==='card')continue;
   const link=make('a','desk-link',label);link.href=url(key);link.dataset.section=key;
   nav.append(link)
  }
@@ -367,6 +380,12 @@ const Desk=(()=>{
  if(file){directory.href='./论文库/';directory.target='_blank';directory.rel='noopener'}
  else{directory.type='button';directory.onclick=()=>folder('archive')}
  nav.append(directory);wrap.append(logo,nav);header.replaceChildren(wrap);
+ const sub=make('nav','desk-sub');
+ sub.id='pd-library-nav';sub.setAttribute('aria-label','论文库子菜单');
+ for(const [key,label] of [['library','论文列表'],['card','论文深读']]){
+  const a=make('a','',label);a.href=url(key);a.dataset.section=key;sub.append(a)
+ }
+ if(!file&&['home','library','research'].includes(view))header.after(sub);
  active(view==='research'?initial.has('values')?'values':initial.has('card')||initial.has('paper')?'card':'find':view);
- return {active,route,listen,paperNumber,authorMatcher,initial,ticket,file,url,library,openOriginal,preview,locateFile,pathButton,folder,nav,translate,bilingual}
+ return {active,route,listen,paperNumber,authorMatcher,initial,ticket,file,url,paperUrl,library,openOriginal,preview,locateFile,pathButton,folder,nav,translate,bilingual,translatePdf}
 })();

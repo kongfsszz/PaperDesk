@@ -3,10 +3,12 @@ const $=id=>document.getElementById(id);
 const create=(tag,cls,text)=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;return e};
 const view=$('viewport'),model=$('model'),params=new URLSearchParams(location.hash.slice(1));
 const ticket=sessionStorage.getItem('paperdesk')||'';
+const launchLayout=!!opener&&!!params.get('rid')&&sessionStorage.getItem('paperdesk.layoutOnce')===params.get('rid');
+sessionStorage.removeItem('paperdesk.layoutOnce');
 window.opener=null;
 let doc=null,parts=[],sheets=[],page=1,translated=0,busy=false,loading=false,stopping=false,frame=0,jumpTop=null;
 let archived=0,auto=null,poll;
-let localFile=null,layoutJob=null,layoutPaused=false;
+let localFile=null,layoutJob=null,layoutPaused=false,waitingForLayout=false;
 function error(msg=''){$('error').textContent=msg;$('error').hidden=!msg}
 async function api(data,path='bilingual'){
  const pdf=data instanceof Blob;
@@ -126,7 +128,11 @@ async function track(){
     for(const [i,text] of Object.entries(results))if(parts[i]&&!parts[i].result)fill(parts[i],text);
     if(!next.active)$('state').textContent=next.phase==='done'?'后台翻译已完成。':'后台翻译已暂停。'
    }
-   auto=next;progress();controls()
+   auto=next;progress();controls();
+   if(waitingForLayout&&!next.active){
+    waitingForLayout=false;
+    if(next.phase==='done'&&next.model===name)await layoutPdf()
+   }
   }catch(e){error(e.message)}finally{track()}
  },4000)
 }
@@ -141,19 +147,21 @@ async function restore(){
  $('state').textContent=translated?'已恢复当前模型的译文':'转换完成，检查原文后即可翻译。';
  progress();jump(n)
 }
-async function prepare(file=null){
+async function prepare(file=null,shortcut=false){
  if(busy||loading)return;
  if(file&&file.size>64*1024*1024)throw Error('直接选择的 PDF 最大为 64 MB，较大的文献请先归档。');
  loading=true;controls();
  $('state').textContent='正在转换…';
- $('welcome').textContent=file?'正在逐页转换 PDF…':'正在读取归档的转换结果…';
+ $('welcome').textContent=shortcut?'正在分析 PDF 版面…':file?'正在逐页转换 PDF…':'正在读取归档的转换结果…';
  $('description').textContent='完成前不会调用翻译模型。';
+ let plan=null;
  try{
-  const data=file?await api(file,'bilingual-pdf'):await api({op:'prepare',rid:Number(params.get('rid'))});
   const rid=file?0:Number(params.get('rid'));
+  if(shortcut&&model.value)plan=await api({op:'prepare',rid,model:model.value,preview:true},'layout-pdf');
+  const data=plan?.reading||(file?await api(file,'bilingual-pdf'):await api({op:'prepare',rid}));
   auto=rid?await api({op:'paper',rid,doc:data.doc},'auto-translate'):null;
   archived=rid;localFile=file;
-  if(auto?.model&&Array.from(model.options).some(o=>o.value===auto.model))model.value=auto.model;
+  waitingForLayout=!!plan&&auto?.active&&model.value===auto.model;
   if(file){data.title=data.title||file.name;history.replaceState(null,'',location.pathname)}
   display(data,file?1:Number(params.get('n')));
   await restore();track()
@@ -162,6 +170,7 @@ async function prepare(file=null){
   $('state').textContent=doc?'请核对当前文献后再继续。':'';
   throw e
  }finally{loading=false;controls()}
+ if(plan&&!waitingForLayout)await layoutPdf(plan)
 }
 async function translate(onlyPage){
  if(!doc||busy||loading||!model.value)return;
@@ -192,14 +201,14 @@ function download(blob,suffix){
  link.href=url;link.download=doc.title.replace(/\.pdf$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').slice(0,85)+suffix;
  link.click();setTimeout(()=>URL.revokeObjectURL(url),30000)
 }
-async function layoutPdf(){
+async function layoutPdf(prepared=null){
  if($('layoutPdf').disabled)return;
  const name=model.value;
  layoutJob={done:0,total:0};busy=true;stopping=layoutPaused=false;controls();
  $('state').textContent='正在分析原始版面。图表、公式和复杂区域保留原文。';
  try{
   // Re-prepare on resume so a changed file or model cannot reuse stale progress.
-  const plan=await api(localFile||{op:'prepare',rid:archived,model:name},'layout-pdf');
+  const plan=prepared||await api(localFile||{op:'prepare',rid:archived,model:name},'layout-pdf');
   const completed=new Set(plan.completed);
   if(!plan.count){$('state').textContent='没有可安全替换的文字，请核对原件。';return}
   const request={doc:plan.doc,model:name};
@@ -207,7 +216,8 @@ async function layoutPdf(){
   for(let part=0;part<plan.count&&!stopping;part++){
    if(completed.has(part))continue;
    $('state').textContent='正在翻译原版式 PDF，完成后自动下载。';
-   await api({...request,op:'part',part},'layout-pdf');
+   const {translation}=await api({...request,op:'part',part},'layout-pdf');
+   if(doc.doc===plan.doc&&translation)fill(parts[part],translation);
    layoutJob.done++;controls()
   }
   if(stopping){
@@ -236,7 +246,7 @@ async function layoutPdf(){
   layoutJob=null;busy=stopping=false;controls()
  }
 }
-$('layoutPdf').onclick=run(layoutPdf);
+$('layoutPdf').onclick=run(()=>layoutPdf());
 $('one').onclick=run(()=>translate(page));$('all').onclick=run(()=>translate(0));
 $('pause').onclick=()=>{stopping=true;$('state').textContent=layoutJob&&!layoutJob.total?'完成版面分析后暂停。':'完成当前段落后暂停。';controls()};
 $('open').onclick=$('pick').onclick=()=>$('file').click();
@@ -246,8 +256,8 @@ $('file').onchange=run(async()=>{
 });
 model.onchange=run(async()=>{
  if(busy||loading)return;
- loading=true;layoutPaused=false;controls();
- try{localStorage.setItem('translate.paper',model.value);await restore()}
+ loading=true;layoutPaused=false;waitingForLayout=false;controls();
+ try{await restore()}
  finally{loading=false;controls()}
 });
 $('clear').onclick=run(async()=>{
@@ -272,8 +282,7 @@ run(async()=>{
  if(!ticket)throw Error('请从 PaperDesk 首页或论文库进入。');
  const {models}=await api({op:'models'},'translate');
  for(const [id,name] of Object.entries(models))model.add(new Option(name,id));
- const preferred=localStorage.getItem('translate.paper')||'hunyuan';
- if(Object.hasOwn(models,preferred))model.value=preferred;
+ if(Object.hasOwn(models,'vox'))model.value='vox';
  if(!model.length)model.add(new Option('未配置本机翻译模型',''));
- if(Number(params.get('rid')))await prepare()
+ if(Number(params.get('rid')))await prepare(null,launchLayout)
 })();

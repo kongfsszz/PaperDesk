@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id),el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const ticket=Desk.ticket;
-let all,mode='find',scope=0,current=0,older=false,seq=0,hits=[],payload=null,aiBusy=false;
+let all,mode='find',scope=0,older=false,seq=0,hits=[],payload=null,aiBusy=false;
 const pretty=n=>Number(n).toLocaleString('zh-CN');
 const message=s=>{$('alert').hidden=!s;$('alert').textContent=s||''};
 function fail(e){message(e.message||'读取失败，请重试。');$('alert').scrollIntoView({block:'nearest'})}
@@ -25,7 +25,7 @@ function highlight(s,t,cls=''){
 function docTitle(doc){
  const a=el('div'),meta=el('div',undefined,'meta');
  meta.append(el('b','文献 '+doc.id),[doc.topic,doc.venue||'刊会待核',doc.year||'年份待核'].join('　/　'));
- a.append(meta,button(doc.zh||doc.title,()=>read(doc.id),'title'));
+ a.append(meta,button(doc.zh||doc.title,()=>{location.href=Desk.paperUrl(doc.id,mode==='card')},'title'));
  if(doc.zh&&doc.zh!==doc.title)a.append(el('p',doc.title,'original'));
  return a
 }
@@ -56,19 +56,18 @@ function refs(h){
  }));
  a.append(el('span',(h.ref?'['+h.ref+']　':'')+h.tag+' · '+p.format+' 第 '+h.page+' 页','small'),b);return a
 }
-function renderAI(v,card=false){
+function renderAI(v){
  const host=$('ai');host.replaceChildren();if(!v)return;
- const a=el('section',undefined,'ai'),labels={question:'研究问题',novelty:'创新点',method:'实验与方法',finding:'关键结论',limit:'局限性'};
- a.append(el('h2',card?'AI 中文深读':'AI 归纳'),el('div',v.model+'　·　基于 '+v.source_count+' 段精选文本，点击证据编号对照原文。分析内容仍需判断。','small'));
+ const a=el('section',undefined,'ai');
+ a.append(el('h2','AI 归纳'),el('div',v.model+'　·　基于 '+v.source_count+' 段精选文本，点击证据编号对照原文。分析内容仍需判断。','small'));
  const from=v.sources||hits;
  for(const c of v.claims){
-  const p=el('p');if(card)p.append(el('b',labels[c.field]+'　'));p.append(c.text);
+  const p=el('p');p.append(c.text);
   for(const ref of c.refs){
    const h=from.find(s=>s.ref===ref);
    if(h)p.append(button(ref+' · 第 '+h.page+' 页',()=>page(h)))
   }a.append(p)
  }
- if(card)for(const [f,label] of Object.entries(labels))if(!v.claims.some(c=>c.field===f))a.append(el('p',label+'　精选材料未给出可核实依据。','small'));
  host.append(a)
 }
 function check(h,m){
@@ -101,7 +100,7 @@ function renderHit(h){
 }
 function blank(title,detail){const a=el('section',undefined,'panel empty');a.append(el('h2',title),el('p',detail));$('result').append(a)}
 function clear(){
- seq++;hits=[];payload=null;current=0;
+ seq++;hits=[];payload=null;
  $('more').hidden=$('versions').hidden=$('model').hidden=true;
  $('ai').replaceChildren();$('result').replaceChildren();$('status').textContent='';message('')
 }
@@ -124,33 +123,6 @@ function readList(loadMore=false){
  if(!list.length)blank('未匹配到论文','请缩短题目，或者更换研究方向。');
  $('more').hidden=hits.length>=list.length
 }
-async function read(id){
- Desk.route('paper='+id);
- if(mode!=='card')switchMode('card',false);
- clear();current=id;const n=seq;
- $('status').textContent='正在读取本机原文…';
- const v=await api({op:'card',rid:id});if(seq!==n)return;
- const p=v.paper;
- $('status').replaceChildren(button('← 论文列表',()=>readList(),'minor'),button('阅读与笔记',()=>{location.href=Desk.url('writing')+'#notes&rid='+p.id}),...fileButtons(p),document.createTextNode('　已索引 '+p.indexed+' 个文件页'));
- $('model').hidden=p.indexed<2;$('model').textContent=v.analysis?'重新生成中文深读':'生成 AI 中文深读';
- const a=el('section',undefined,'panel');a.append(docTitle(p));
- if(v.summary)a.append(el('p',(v.basis?'AI 概述 · '+v.basis+'　':'AI 摘要概述　')+v.summary,'review'));
- const note=[p.note,v.extraction,(p.pages&&p.indexed<p.pages)?'部分页面无可读文本':'',p.doi?'DOI '+p.doi+'　'+(p.doiNote||'题录待核'):''].filter(Boolean).join(' · ');
- if(note)a.append(el('p',note,'small'));
- const foot=el('div',undefined,'refrow');foot.append(el('span',v.keywords?v.keywords.join('　'):'','small'),button('查看本篇参数　'+v.params,()=>{switchMode('values',false);scope=p.id;Desk.route('values&rid='+scope);return load()}));a.append(foot);
- $('result').append(a);
- renderAI(v.analysis,true);if(v.analysis)$('result').append($('ai').firstElementChild);
- const intro=el('p','按原文信号提取的候选句，需核对语境。未识别到的项目不代表论文没有讨论。','hint');$('result').append(intro);
- for(const [key,label] of Object.entries(v.labels)){
-   const s=el('section',undefined,'panel read'),content=el('div');s.append(el('h3',label),content);
-   if(!v.fields[key].length)content.append(el('p',p.indexed?'未定位到明确原句，请查原文。':'缺少可读正文，仅有题录或摘要。','small'));
-   for(const h of v.fields[key]){
-     const row=el('div',undefined,'source');row.append(highlight(h.quote,''),refs(h));content.append(row)
-   }$('result').append(s)
- }
- window.scrollTo({top:0,behavior:'instant'})
-}
-
 async function load(more=false){
  if(mode==='card'){readList(more);return}
  if(!more)rememberFilters();
@@ -180,7 +152,7 @@ function rememberFilters(){
 }
 async function restoreView(params){
  const id=Number(params.get('paper'));
- if(id>0){Desk.route('paper='+id,true);return read(id)}
+ if(Number.isSafeInteger(id)&&id>0){location.replace(Desk.paperUrl(id,true));return}
  const next=params.has('values')?'values':params.has('card')?'card':'find';
  const saved=history.state;
  switchMode(next,false);
@@ -217,30 +189,29 @@ function switchMode(next,go=true){
  if(go)load().catch(fail)
 }
 function confirmModel(){
- const selected=mode==='card',id=current,snapshot=seq;
- const a=show(selected?'生成中文深读':'归纳已有证据');
- a.append(el('p','使用 '+all.routes[selected?'read':'ask']+'。'),
-  el('p',selected?'将这篇论文的题名和最多 36 段精选原文提交给模型。模型分析会保存在本机，重新生成会更新当前分析。':'将问题、前 10 条匹配的原句及题名提交给模型。模型只能引用本次提供的证据。'),
+ const snapshot=seq;
+ const a=show('归纳已有证据');
+ a.append(el('p','使用 '+all.routes.ask+'。'),
+  el('p','将问题、前 10 条匹配的原句及题名提交给模型。模型只能引用本次提供的证据。'),
   el('p','原文件不会发送。请确认所选材料可以交给该模型处理。','small'));
  a.append(button('确认并生成',async()=>{
   if(aiBusy||snapshot!==seq)return;
   aiBusy=true;$('dialog').close();$('model').disabled=true;$('model').textContent='模型正在分析…';
-  const data=selected?{op:'analyze',rid:id}:{...payload,op:'answer',skip:0,limit:10};
+  const data={...payload,op:'answer',skip:0,limit:10};
   try{
     const v=await api({...data,revision:all.routes.revision});
     if(seq!==snapshot)return;
-    if(selected)await read(id);
-    else{
-      if(!v.analysis)throw Error('没有匹配证据，未生成结论。');
-      if(v.hits.some((x,i)=>x.sid!==hits[i]?.sid))throw Error('结果已经更新，请重新检索。');
-      renderAI(v.analysis)
-    }
+    if(!v.analysis)throw Error('没有匹配证据，未生成结论。');
+    if(v.hits.some((x,i)=>x.sid!==hits[i]?.sid))throw Error('结果已经更新，请重新检索。');
+    renderAI(v.analysis)
   }finally{
-    aiBusy=false;$('model').disabled=false;if(seq===snapshot)$('model').textContent=selected?'生成 AI 中文深读':'重新归纳证据'
+    aiBusy=false;$('model').disabled=false;if(seq===snapshot)$('model').textContent='重新归纳证据'
   }
  },'primary'))
 }
 async function start(){
+ const old=Number(Desk.initial.get('paper'));
+ if(Number.isSafeInteger(old)&&old>0){location.replace(Desk.paperUrl(old,true));return}
  all=await api({op:'overview'});
  const autoLabel=()=>$('auto').textContent='新论文自动 AI 深读　'+(all.automatic?'已开启':'已关闭');
  autoLabel();

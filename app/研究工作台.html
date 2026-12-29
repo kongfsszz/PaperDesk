@@ -13,7 +13,14 @@ const offline=()=>{document.getElementById('state').textContent='研究服务未
  document.getElementById('path').textContent=decodeURIComponent(new URL('../02_启动工作台.cmd',location.href).pathname.slice(1)).replaceAll('/','\\')};
 if(window.paperdeskEntrance){
  const host='http://127.0.0.1:18741/',check=new Image();
- check.onload=()=>{const q=new URLSearchParams({session:window.paperdeskEntrance});const a=new URLSearchParams(location.hash.slice(1));if(a.has('paper'))q.set('paper',a.get('paper'));if(a.has('values'))q.set('values','1');if(a.has('card'))q.set('card','1');location.replace(host+'research#'+q)};
+ check.onload=()=>{
+  const q=new URLSearchParams({session:window.paperdeskEntrance}),a=new URLSearchParams(location.hash.slice(1));
+  if(/^[1-9][0-9]{0,9}$/.test(a.get('profile'))){location.replace(host+'library/paper/'+a.get('profile')+'#'+q);return}
+  if(a.has('paper'))q.set('paper',a.get('paper'));
+  if(a.has('values'))q.set('values','1');
+  if(a.has('card'))q.set('card','1');
+  location.replace(host+'research#'+q)
+ };
  check.onerror=offline;check.src=host+'ready.svg'
 }else offline()
 </script></body></html>

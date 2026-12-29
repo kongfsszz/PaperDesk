@@ -1,5 +1,9 @@
 /* Shared navigation for the file-based library and the local web service. */
 :root{--desk-height:62px}
+#pd-library-nav[hidden]{display:none}
+#pd-library-nav{justify-content:flex-start;gap:24px;padding:15px 0 0}
+#pd-library-nav a{color:var(--pd-muted);font:550 14px/2 "Segoe UI","Microsoft YaHei UI",sans-serif;text-decoration:none;border-bottom:2px solid transparent}
+#pd-library-nav a:hover,#pd-library-nav a[aria-current]{color:var(--pd-accent);border-color:currentColor}
 html{scroll-padding-top:calc(var(--desk-height) + 12px)}
 #desk-header{position:sticky;top:0;z-index:20;background:var(--pd-surface);color:var(--pd-ink);padding:0}
 #desk-header .desk-inner,.desk-sub{display:flex;width:min(1150px,94%);margin:auto;align-items:center;justify-content:space-between;gap:12px}

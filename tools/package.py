@@ -14,6 +14,7 @@ APP = """abstract_layout.py abstracts.py archive.py author_index.py bibliography
 explorer_window.py knowledge.py library_view.py original_reader.py model_center.py paper_ai.py paper_review.py paper_tray.py paperdesk_mcp.py
 providers.py reading_extract.py reminder_prefs.py research.py research_index.py retrieval.py review_assist.py source_probe.py supplements.py topic_rules.py
 appearance.css appearance.js library.css library.js library_examples.js navigation.css navigation.js research.css research.html research.js
+paper.css paper.html paper.js
 local_translation.py translate.html translate.css translate.js bilingual.py bilingual.html bilingual.css bilingual.js
 auto_translate.py chinese_pdf.py vox_local.py translation_guide.html translation_guide.css
 layout_jobs.py layout_pdf.py

@@ -2,7 +2,6 @@
 const $=id=>document.getElementById(id);
 const src=$('source'), out=$('output'), model=$('model'), from=$('from'), to=$('to');
 const paper=location.pathname==='/translate';
-const key=paper?'translate.paper':'translate.instant';
 const historyList=[];
 const savedKey='translate.saved';
 function stored(k,fallback=''){
@@ -105,7 +104,7 @@ $('swap').onclick=()=>{
  if(current)src.value=current.result;
  from.value=dest;change();src.focus()
 };
-model.onchange=()=>{store(key,model.value);change()};
+model.onchange=()=>change();
 $('auto').onchange=()=>{
  clearTimeout(timer);
  if($('auto').checked&&!current)run()
@@ -185,8 +184,7 @@ async function init(){
   model.replaceChildren();
   for(const [id,name] of Object.entries(models))model.add(new Option(name,id));
   if(!model.length)throw Error('未配置本机翻译模型。请按 README 的“本地翻译”说明连接模型服务。');
-  const preferred=stored(key,paper?'hunyuan':'vox');
-  if(Object.hasOwn(models,preferred))model.value=preferred;
+  if(Object.hasOwn(models,'vox'))model.value='vox';
   ready=true;change(initial!==null)
  }catch(e){
   model.replaceChildren(new Option('未连接模型',''));model.disabled=true;

@@ -1,6 +1,9 @@
 """Command-line and authenticated loopback entry for the personal literature library."""
 import argparse
+from contextlib import closing
+import hashlib
 import os
+import sqlite3
 import sys
 import threading
 from collections import deque
@@ -173,10 +176,75 @@ def route_info(state):
         res[name]=st.model_label(name)
     return res
 
+def _optional_rows(path,sql,params):
+    # The writing and translation services normally initialize their databases on open.
+    # A visit to a paper must neither create them nor migrate an older schema.
+    try:
+        if not path.is_file() or path.resolve()!=path.absolute():return []
+        with closing(sqlite3.connect(path.absolute().as_uri()+'?mode=ro',uri=True,timeout=2)) as db:
+            db.row_factory=sqlite3.Row
+            return db.execute(sql,params).fetchall()
+    except (sqlite3.Error,OSError):
+        return []
+
+def _translated_pdf_ready(state,rid,digest):
+    from auto_translate import DB,directory
+    rows=_optional_rows(state/DB,"SELECT filename,checksum FROM jobs WHERE rid=? AND digest=? AND phase='done'",(rid,digest))
+    if not rows:return False
+    name,checksum=rows[0]
+    if not isinstance(name,str) or Path(name).name!=name or ':' in name or not name.endswith('.pdf'):return False
+    try:
+        path=directory(state)/name
+        if not path.is_file() or path.resolve()!=path.absolute():return False
+        h=hashlib.sha256()
+        with path.open('rb') as f:
+            for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+        return h.hexdigest()==checksum
+    except (Problem,OSError,ValueError):
+        return False
+
+def paper_home(state,rid):
+    from author_index import VERSION as author_version
+    from workspace import DB_NAME
+    if type(rid) is not int or not 1<=rid<=2147483647:raise Problem('请选择有效的文献编号。')
+    if not (state/'研究证据.sqlite3').is_file():raise Problem('研究索引尚未生成，请先刷新论文库。')
+    try:
+        with connect(state) as db:
+            db.execute('BEGIN')
+            row=db.execute("""SELECT r.info,r.digest FROM lib.records r JOIN papers p
+                ON p.id=r.id AND p.digest=r.digest AND p.path=r.path
+                WHERE r.id=? AND r.pending=0 AND p.version=?""",(rid,VERSION)).fetchone()
+            if not row:raise Problem('未找到当前文献，请刷新论文库后重试。')
+            info,digest=json.loads(row['info']),row['digest']
+            if info.get('status') not in ('已归档','待确认'):raise Problem('请从论文库选择原件。')
+            try:kb.resolved(db,rid,state.parent)
+            except ValueError as exc:raise Problem('原件路径或内容已变化，请核对后重新归档。') from exc
+            result=kb.paper(db,rid)
+            authors=[]
+            if db.execute("SELECT 1 FROM lib.sqlite_master WHERE type='table' AND name='paper_authors'").fetchone():
+                author=db.execute('SELECT names FROM lib.paper_authors WHERE rid=? AND digest=? AND version=?',
+                                  (rid,digest,author_version)).fetchone()
+                if author:authors=json.loads(author[0])
+    except OSError as exc:
+        raise Problem('原件已移动、变更或无法读取，请核对文件位置并刷新论文库。') from exc
+    except (sqlite3.Error,ValueError,KeyError,TypeError) as exc:
+        raise Problem('研究索引暂时不可用，请刷新论文库后重试。') from exc
+    notes=_optional_rows(state/DB_NAME,"""SELECT id,title,page,updated,substr(body,1,140) AS body,
+        count(*) OVER() AS total FROM entries WHERE rid=? AND digest=? AND project IS NULL AND deleted=0
+        ORDER BY updated DESC,id DESC LIMIT 3""",(rid,digest))
+    result.update(status=info['status'],authors=authors,abstract=info.get('abstract') or '',
+                  ended=bool(info.get('ended')),externalRecord=bool(info.get('externalRecord')),
+                  date=info.get('date') or '',page=info.get('page') or 0,
+                  tags=info.get('tags') or [],routes=route_info(state),pdfReady=_translated_pdf_ready(state,rid,digest),
+                  notes=[{k:n[k] for k in ('id','title','page','updated','body')} for n in notes],
+                  noteCount=notes[0]['total'] if notes else 0)
+    return result
+
 def dispatch(data,state=STATE):
     mode=data.get('op')
-    rid=int(data.get('rid') or 0)
     if not (state/'目录.sqlite3').exists():raise Problem('目录还没有生成，请先启动归档。')
+    if mode=='paper-home':return paper_home(state,data.get('rid'))
+    rid=int(data.get('rid') or 0)
     refresh(state)
     with connect(state,mode in ('review','analyze')) as db:
         if mode=='overview':
