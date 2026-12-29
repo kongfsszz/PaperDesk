@@ -11,6 +11,7 @@ import threading
 
 from providers import Problem
 import local_translation
+from layout_jobs import LayoutJobs
 
 DB = '自动翻译.sqlite3'
 OUT = '中文译稿'
@@ -24,18 +25,49 @@ def database(state):
     with closing(sqlite3.connect(path, timeout=5)) as db, db:
         db.row_factory = sqlite3.Row
         db.execute('''CREATE TABLE IF NOT EXISTS settings(
-            id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER,pdf INTEGER,model TEXT)''')
+            id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER,pdf INTEGER,model TEXT,
+            layout TEXT NOT NULL DEFAULT 'text')''')
         db.execute('''CREATE TABLE IF NOT EXISTS jobs(
             rid INTEGER PRIMARY KEY, digest TEXT UNIQUE, phase TEXT, model TEXT,
             done INTEGER DEFAULT 0, total INTEGER DEFAULT 0, problem TEXT DEFAULT '',
-            filename TEXT DEFAULT '', checksum TEXT DEFAULT '', doc TEXT DEFAULT '')''')
+            filename TEXT DEFAULT '', checksum TEXT DEFAULT '', doc TEXT DEFAULT '',
+            layout TEXT NOT NULL DEFAULT 'text')''')
+        if db.execute('PRAGMA user_version').fetchone()[0] == 0:
+            # Upgrade existing queues in place. Recheck the schema after acquiring the write lock.
+            db.execute('BEGIN IMMEDIATE')
+            for table in ('settings','jobs'):
+                if not any(c['name']=='layout' for c in db.execute(f'PRAGMA table_info({table})')):
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN layout TEXT NOT NULL DEFAULT 'text'")
+            db.execute('PRAGMA user_version=1')
+            db.commit()
         yield db
 
 
 def settings(db):
     row = db.execute('SELECT * FROM settings WHERE id=1').fetchone()
     return dict(enabled=bool(row and row['enabled']), pdf=bool(row and row['pdf']),
-                model=row['model'] if row else '')
+                model=row['model'] if row else '', layout=row['layout'] if row else 'text')
+
+
+def pdf_mode(cfg):
+    return cfg.get('layout', 'text') if cfg['pdf'] else 'text'
+
+
+def has_layout_job(state, rid):
+    """Read completed jobs using the layout originally used, even after preferences change."""
+    if type(rid) is not int or rid < 1 or not (state/DB).is_file():
+        return False
+    try:
+        with database(state) as db:
+            row = db.execute('SELECT phase,layout,doc FROM jobs WHERE rid=?',(rid,)).fetchone()
+            if not row:
+                return False
+            cfg = settings(db)
+            if row['phase'] in ('wait','run') and cfg['enabled']:
+                return pdf_mode(cfg) == 'layout'
+            return bool(row['doc']) and row['layout'] == 'layout'
+    except (OSError, sqlite3.Error, Problem):
+        return False
 
 
 def models_for(state):
@@ -60,20 +92,24 @@ def options(state, data):
             config = settings(db)
             active = bool(config['enabled'] and r['phase'] in ('wait','run'))
             return dict(active=active, model=config['model'] if active else r['model'],
+                        layout=pdf_mode(config) if active else r['layout'],
                         phase=r['phase'], done=r['done'], total=r['total'], pdf=bool(r['filename']))
     models = models_for(state)
     default = 'vox' if 'vox' in models else next(iter(models), '')
     if op == 'status' and not (state/DB).exists():
-        return dict(enabled=False, pdf=False, model=default, models=models,
+        return dict(enabled=False, pdf=False, layout='text', model=default, models=models,
                     pending=0, failed=0, running=False, progress='')
     with database(state) as db:
         if op == 'save':
             enabled, pdf, model = (data.get(k) for k in ('enabled','pdf','model'))
-            if type(enabled) is not bool or type(pdf) is not bool or not isinstance(model,str):
+            layout = data.get('layout',settings(db)['layout'])
+            if (type(enabled) is not bool or type(pdf) is not bool or not isinstance(model,str)
+                    or layout not in ('text','layout')):
                 raise Problem('请检查自动翻译选项。')
             if model not in models and (enabled or model != settings(db)['model']):
                 raise Problem('本机模型不可用，请先按照教程配置。')
-            db.execute('INSERT OR REPLACE INTO settings VALUES(1,?,?,?)', (enabled,pdf,model))
+            db.execute('INSERT OR REPLACE INTO settings(id,enabled,pdf,model,layout) VALUES(1,?,?,?,?)',
+                       (enabled,pdf,model,layout))
         elif op == 'retry':
             db.execute("UPDATE jobs SET phase='wait',problem='' WHERE phase='error'")
         elif op != 'status':
@@ -126,8 +162,8 @@ def enqueue(state, catalog, rid):
             'SELECT substr(text,1,3500) FROM pages WHERE record=? ORDER BY page LIMIT 3', (rid,)))
         if not english(m.get('title') or '', sample):
             return
-        db.execute("INSERT OR IGNORE INTO jobs(rid,digest,phase,model) VALUES(?,?,'wait',?)",
-                   (rid,digest,cfg['model']))
+        db.execute("INSERT OR IGNORE INTO jobs(rid,digest,phase,model,layout) VALUES(?,?,'wait',?,?)",
+                   (rid,digest,cfg['model'],pdf_mode(cfg)))
 
 
 def directory(state):
@@ -199,6 +235,7 @@ def store_pdf(state, rid, title, content):
 class Worker:
     def __init__(self, state, reader):
         self.state, self.reader = state, reader
+        self.layouts = LayoutJobs(reader)
         self.stop = threading.Event()
         self.thread = threading.Thread(target=self.loop, name='paper-translation', daemon=True)
 
@@ -229,7 +266,8 @@ class Worker:
             if not job:
                 return False
             rid = job['rid']
-            db.execute("UPDATE jobs SET phase='run',model=?,done=0,total=0,problem='' WHERE rid=?", (cfg['model'],rid))
+            db.execute("UPDATE jobs SET phase='run',model=?,layout=?,doc='',done=0,total=0,problem='' WHERE rid=?",
+                       (cfg['model'],pdf_mode(cfg),rid))
         try:
             self.process(rid,job['digest'],cfg)
         except Exception as exc:
@@ -254,20 +292,27 @@ class Worker:
             raise Problem('所选本机翻译模型不可用，请检查设置。')
         if catalog_file(self.state, rid)[1] != digest:
             raise Problem('文献版本已改变，未翻译。')
-        document = self.reader.dispatch({'op':'prepare','rid':rid})
-        request = dict(doc=document['doc'], model=model)
-        parts = [p['id'] for page in document['pages'] for p in page['blocks']]
+        plan = self.layouts.archive(rid, digest) if pdf_mode(cfg)=='layout' else None
+        if plan:
+            handle, title, parts = plan.handle, plan.title, range(plan.count)
+        else:
+            document = self.reader.dispatch({'op':'prepare','rid':rid})
+            handle, title = document['doc'], document['title']
+            parts = [p['id'] for page in document['pages'] for p in page['blocks']]
+        request = dict(doc=handle, model=model)
         results = self.reader.dispatch(dict(request, op='cache'))['results']
         with database(self.state) as db:
             db.execute('UPDATE jobs SET doc=?,done=?,total=? WHERE rid=?',
-                       (document['doc'],len(results),len(parts),rid))
+                       (handle,len(results),len(parts),rid))
         for number in parts:
             if number in results:
                 continue
             if self.paused(rid,cfg):
                 return
-            reply = self.reader.dispatch(dict(request,op='part',part=number))
-            results[number] = reply['translation']
+            if plan:
+                results[number] = self.layouts.part(plan, model, number)
+            else:
+                results[number] = self.reader.dispatch(dict(request,op='part',part=number))['translation']
             with database(self.state) as db:
                 db.execute('UPDATE jobs SET done=? WHERE rid=?',(len(results),rid))
             self.stop.wait(.25)
@@ -275,16 +320,19 @@ class Worker:
             return
         name = checksum = ''
         if cfg['pdf']:
-            from chinese_pdf import render
-            from original_reader import _render_lock
-            with _render_lock:
-                content = render(document,results,label)
+            if plan:
+                content = self.layouts.render(plan,results)
+            else:
+                from chinese_pdf import render
+                from original_reader import _render_lock
+                with _render_lock:
+                    content = render(document,results,label)
             if self.paused(rid,cfg):
                 return
             src, current = catalog_file(self.state,rid)
             if current != digest or fingerprint(src) != digest:
                 raise Problem('文献版本已改变，未写入译稿。')
-            name,checksum = store_pdf(self.state,rid,document['title'],content)
+            name,checksum = store_pdf(self.state,rid,title,content)
         with database(self.state) as db:
             db.execute("UPDATE jobs SET phase='done',filename=?,checksum=? WHERE rid=?",
                        (name,checksum,rid))

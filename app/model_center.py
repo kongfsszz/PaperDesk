@@ -9,6 +9,7 @@ import secrets
 import socket
 import threading
 import time
+from urllib.parse import unquote
 import webbrowser
 
 from providers import Store, Problem
@@ -45,12 +46,14 @@ class Handler(BaseHTTPRequestHandler):
         super().setup()
         self.connection.settimeout(20)
 
-    def answer(self,code,payload,kind="application/json"):
+    def answer(self,code,payload,kind="application/json",headers=None):
         if isinstance(payload,dict):
             payload=json.dumps(payload,ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", kind+"; charset=utf-8" if kind.startswith("text/") or kind=="application/json" else kind)
         self.send_header("Content-Length",str(len(payload)))
+        for key,value in (headers or {}).items():
+            self.send_header(key,str(value))
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("X-Frame-Options","DENY")
@@ -77,12 +80,13 @@ class Handler(BaseHTTPRequestHandler):
         self.answer(200,body,kind)
 
     def do_POST(self):
-        pdf=self.path=="/api/bilingual-pdf"
+        pdf=(self.path=="/api/bilingual-pdf" or
+             self.path=="/api/layout-pdf" and self.headers.get_content_type()=="application/pdf")
         if (not self.host_ok() or self.headers.get("Origin")!="http://"+self.server.host
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
                 or self.headers.get_content_type()!=("application/pdf" if pdf else "application/json")):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate","bilingual","bilingual-pdf","auto-translate")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate","bilingual","bilingual-pdf","auto-translate","layout-pdf")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
@@ -92,7 +96,14 @@ class Handler(BaseHTTPRequestHandler):
             if pdf:
                 if not 0<size<=64*1024*1024:
                     return self.answer(413,{"error":"请选择 64 MB 以内的 PDF，较大文件请先归档。"})
-                return self.answer(200,self.server.bilingual.convert(self.rfile.read(size)))
+                content=self.rfile.read(size)
+                if len(content)!=size:
+                    raise Problem('PDF 传输不完整，请重新选择。')
+                if self.path=="/api/layout-pdf":
+                    model=unquote(self.headers.get('X-Layout-Model',''),errors='strict')
+                    return self.answer(200,self.server.translator.layouts.dispatch(
+                        {'op':'prepare','model':model},content))
+                return self.answer(200,self.server.bilingual.convert(content))
             limit=2100000 if self.path=="/api/review" else 140000
             if not 0<size<=limit: return self.answer(413,{"error":"请求过长，请缩小范围后重试。"})
             data=json.loads(self.rfile.read(size))
@@ -102,7 +113,22 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/api/auto-translate":
                 from auto_translate import options
                 return self.answer(200,options(self.server.folder,data))
+            if self.path=="/api/layout-pdf":
+                result=self.server.translator.layouts.dispatch(data)
+                if data.get('op')=='pdf':
+                    content,headers=result
+                    return self.answer(200,content,"application/pdf",headers)
+                return self.answer(200,result)
             if self.path=="/api/bilingual":
+                from auto_translate import has_layout_job
+                if data.get('op')=='prepare' and has_layout_job(self.server.folder,data.get('rid')):
+                    try:
+                        plan=self.server.translator.layouts.archive(data['rid'])
+                    except Problem:
+                        # A scan or an unsupported layout may still have readable OCR text.
+                        pass
+                    else:
+                        return self.answer(200,plan.reading())
                 return self.answer(200,self.server.bilingual.dispatch(data))
             if self.path=="/api/translate":
                 from local_translation import dispatch

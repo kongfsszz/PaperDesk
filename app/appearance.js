@@ -44,6 +44,8 @@ function attachPreferences(desk){
   '<div class="pd-model-row"><label for="pd-auto-model">后台翻译模型</label><select id="pd-auto-model" disabled><option value="">读取本机模型…</option></select></div>',
   '<div class="pd-option"><div><h3 id="pd-pdf-label">同步生成中文 PDF</h3><p id="pd-pdf-note">保留原件，另存到工作台的「中文译稿」文件夹。</p></div>',
   '<button type="button" role="switch" id="pd-auto-pdf" aria-labelledby="pd-pdf-label" aria-describedby="pd-pdf-note" aria-checked="false" disabled></button></div>',
+  '<div class="pd-model-row"><label for="pd-auto-layout">译稿版式</label><select id="pd-auto-layout" aria-describedby="pd-layout-note" disabled><option value="text">重排文字版</option><option value="layout">保留原版式</option></select></div>',
+  '<p id="pd-layout-note">重排文字版按原文页码整理译文。保留原版式时，只替换可安全识别的文字，图表、公式和复杂区域保留原文。</p>',
   '<div class="pd-auto-report"><p id="pd-auto-status" role="status"></p><button type="button" id="pd-auto-retry" hidden>重试失败项</button></div>',
   '<a href="/translation-guide" id="pd-auto-guide" target="_blank" rel="noopener noreferrer">本地翻译模型教程 ↗</a></div>',
   '<div class="pd-option"><div><h3 id="pd-startup-label">登录 Windows 后自动启动</h3><p id="pd-startup-note">后台监测收件箱，不自动打开浏览器。</p></div>',
@@ -101,11 +103,11 @@ function attachPreferences(desk){
 }
 
 function translationSettings(desk,panel,field){
- const enable=field('auto-translate'),pdf=field('auto-pdf'),model=field('auto-model');
+ const enable=field('auto-translate'),pdf=field('auto-pdf'),model=field('auto-model'),layout=field('auto-layout');
  const retry=field('auto-retry'),status=field('auto-status'),guide=field('auto-guide');
  let current,requestId=0,timer;
  function lock(){
-  for(const control of [enable,model,pdf,retry])control.disabled=true
+  for(const control of [enable,model,pdf,layout,retry])control.disabled=true
  }
  function display(state){
   current=state;
@@ -124,6 +126,8 @@ function translationSettings(desk,panel,field){
   model.disabled=!keys.length;
   enable.disabled=!enabled&&!available;
   pdf.disabled=!enabled||!available;
+  layout.value=state.layout==='layout'?'layout':'text';
+  layout.disabled=pdf.disabled||!state.pdf;
   retry.hidden=!failed;
   retry.disabled=!enabled||!available;
   const lines=[];
@@ -158,10 +162,11 @@ function translationSettings(desk,panel,field){
   }
  }
  function save(change){
-  sync({op:'save',enabled:current.enabled,pdf:current.pdf,model:model.value||current.model,...change})
+  sync({op:'save',enabled:current.enabled,pdf:current.pdf,model:model.value||current.model,layout:layout.value,...change})
  }
  enable.onclick=()=>save({enabled:!current.enabled});
  pdf.onclick=()=>save({pdf:!current.pdf});
+ layout.onchange=()=>save({layout:layout.value});
  model.onchange=()=>{if(model.value)save({model:model.value})};
  retry.onclick=()=>sync({op:'retry'});
  guide.hidden=desk.file;

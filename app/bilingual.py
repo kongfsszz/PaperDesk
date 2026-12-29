@@ -90,12 +90,23 @@ class Reader:
             rows.append({'page': n, 'blocks': blocks, 'ocr': n in ocr})
         # A changed file, OCR overlay or segmentation cannot inherit stale translations.
         handle = sha256(json.dumps([digest, rows], ensure_ascii=False).encode()).hexdigest()
+        self._remember(handle,parts)
+        return dict(doc=handle, title=title, pages=rows)
+
+    def register_layout(self, digest, document):
+        """Keep layout blocks separate from full text, even for the same original."""
+        parts = [block['text'] for page in document['pages'] for block in page['blocks']]
+        groups = [len(page['blocks']) for page in document['pages']]
+        handle = sha256(json.dumps(['layout-v1',digest,groups,parts],ensure_ascii=False).encode()).hexdigest()
+        self._remember(handle,parts)
+        return handle
+
+    def _remember(self, handle, parts):
         with self.lock:
             self.documents[handle] = parts
             self.documents.move_to_end(handle)
             while len(self.documents) > 8:
                 self.documents.popitem(last=False)
-        return dict(doc=handle, title=title, pages=rows)
 
     def convert(self, content):
         """Local file picker: same page conversion as the archive, no file or catalog writes."""

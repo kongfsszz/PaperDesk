@@ -36,13 +36,17 @@
   </div>
   <span class="space"></span>
   <select id="model" aria-label="翻译模型"></select>
-  <div class="buttons"><button id="one">翻译本页</button><button id="all" class="primary">翻译全文</button><button id="pause" hidden>暂停</button></div>
+  <div class="buttons">
+   <button id="one">翻译本页</button><button id="all" class="primary">翻译全文</button>
+   <button id="layoutPdf" title="用所选模型按版面分段翻译整篇，完成后下载中文 PDF" aria-describedby="layoutHint" disabled>原版式 PDF</button>
+   <button id="pause" hidden>暂停</button>
+  </div>
  </div>
  <div class="frame line info">
   <span id="state" role="status"></span>
   <span class="space"></span>
   <label id="count"></label><progress id="progress" max="1" value="0" aria-label="已翻译段落"></progress>
-  <button id="clear" title="清除这篇论文在当前模型下的译文">清除译文</button>
+  <button id="clear" title="清除当前对照窗口的译文">清除译文</button>
  </div>
 </section>
 <p id="error" role="alert" hidden></p>
@@ -60,7 +64,7 @@
  </div>
 </main>
 <footer class="frame" id="footer" hidden>
- <span id="source"></span><span>译文按模型保存在本机，公式和数值请核对原件。</span>
+ <span id="source"></span><span id="layoutHint">原版式 PDF 按版面重新分段，与普通对照分开缓存。图表、公式和复杂区域保留原文。</span>
 </footer>
 </body>
 </html>
