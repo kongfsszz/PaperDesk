@@ -28,7 +28,9 @@ ASSETS = {"/": ("settings.html", "text/html"),"/ui.css": ("ui.css","text/css"),
           "/library.css": ("library.css","text/css"),
           "/workspace": ("workspace.html","text/html"),"/workspace.css": ("workspace.css","text/css"),
           "/workspace.js": ("workspace.js","text/javascript"),
-          "/references.js": ("references.js","text/javascript")}
+          "/references.js": ("references.js","text/javascript"),
+          "/translate": ("translate.html","text/html"),"/translate.js": ("translate.js","text/javascript"),
+          "/translate.css": ("translate.css","text/css")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -75,7 +77,7 @@ class Handler(BaseHTTPRequestHandler):
                 or not secrets.compare_digest(self.headers.get("X-Paperdesk","").encode('latin1'), self.server.nonce.encode('ascii'))
                 or self.headers.get_content_type()!="application/json"):
             return self.answer(403,{"error":"页面验证已过期，请刷新后再试。"})
-        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop")}:
+        if self.path not in {"/api/"+x for x in ("state","models","save","remove","routes","test","ask","research","paper","review","preview","preview-rules","notice","library","codex-library","workspace","read-preview","desktop","translate")}:
             return self.answer(404,{})
         if not self.server.busy.acquire(blocking=False):
             return self.answer(429,{"error":"有请求正在处理，请稍后重试。"})
@@ -88,6 +90,9 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data,dict): raise ValueError()
             if size>140000 and data.get('op')!='assist-batch':
                 return self.answer(413,{"error":"内容过长，请缩短后重试。"})
+            if self.path=="/api/translate":
+                from local_translation import dispatch
+                return self.answer(200,dispatch(self.server.folder,data))
             if self.path=="/api/desktop":
                 if self.server.desktop is None:return self.answer(403,{"error":"请从当前安装的托盘打开工作台。"})
                 try:result=self.server.desktop(data)

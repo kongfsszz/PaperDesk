@@ -41,6 +41,9 @@
 !/.github/workflows/*.yml
 
 # Local data must stay local, including incoming files, index and session tokens.
+/app/translation_adapter.py
+*.gguf
+*.safetensors
 **/运行数据/
 **/00_收件箱/
 **/论文库/

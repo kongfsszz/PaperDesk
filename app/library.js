@@ -1,6 +1,10 @@
 'use strict';
 const $=id=>document.getElementById(id),make=(t,s,c)=>{const e=document.createElement(t);if(s!==undefined)e.textContent=s;if(c)e.className=c;return e};
 let demos;
+if(!Desk.file){
+ const tools=document.querySelector('.home-tools');
+ tools?.append(fileButton('本地翻译',()=>Desk.translate()));
+}
 let pageHits=null,scanID=0;
 function clearPages(){pageHits=null;scanID++;$('scan').disabled=sample;$('scan').textContent='查找全文和页码'}
 function sourceList(r){return r.sources?.length?r.sources:[r.source||'试跑示例']}
@@ -315,6 +319,10 @@ function draw(){
    if(note.length)body.append(make('p',note.join(' · '),'muted'));
    let d=make('details');d.append(make('summary','文件位置与识别依据'),make('p',r.path),make('p','原名　'+r.original),make('p','依据　'+r.basis));
    const group=make('div','','evidence');
+   if(!Desk.file){
+    if(r.title)group.append(fileButton('翻译标题',()=>Desk.translate(r.title,'论文标题'),'original-link'));
+    if(r.abstract)group.append(fileButton('翻译摘要'+(r.ended?'':'片段'),()=>Desk.translate(r.abstract,r.ended?'论文摘要':'摘要片段'),'original-link'))
+   }
    if(!sample&&r.status==='已归档')for(const [i,s] of (r.supplements||[]).entries()){
     const label='补充材料'+(r.supplements.length>1?' '+(i+1):'')+' · '+s.pages+' 页 ↗';
     const openSupplement=fileButton(label.replace(' ↗',''),()=>localPdf({op:'supplement-open',rid:r.id,digest:s.digest},1,s.name),'original-link');
