@@ -69,10 +69,31 @@ def archive_pages(state, rid):
     return digest, meta.get('title') or meta.get('zh') or '文献 '+str(rid), total, pages, ocr
 
 
+def _layout_handle(digest, groups, parts, inline=()):
+    key = ['layout-v1', digest, groups, parts]
+    if inline:
+        # A newly protected formula must not hit its old plain-text cache entry.
+        key.append(sorted(inline))
+    return sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+
+
+def _page_positions(groups, parts):
+    """Only a unique occurrence on the same source page can be reused."""
+    positions = {}
+    offset = 0
+    for page, count in enumerate(groups):
+        for idx in range(offset, offset+count):
+            key = (page, parts[idx])
+            positions[key] = None if key in positions else idx
+        offset += count
+    return positions
+
+
 class Reader:
     def __init__(self, state):
         self.state = state
         self.documents = OrderedDict()
+        self.inline = {}
         self.lock = threading.Lock()
         self.inflight = set()
 
@@ -95,18 +116,51 @@ class Reader:
 
     def register_layout(self, digest, document):
         """Keep layout blocks separate from full text, even for the same original."""
-        parts = [block['text'] for page in document['pages'] for block in page['blocks']]
+        blocks = [block for page in document['pages'] for block in page['blocks']]
+        parts = [block['text'] for block in blocks]
+        inline = {i: block for i, block in enumerate(blocks) if 'inline' in block}
         groups = [len(page['blocks']) for page in document['pages']]
-        handle = sha256(json.dumps(['layout-v1',digest,groups,parts],ensure_ascii=False).encode()).hexdigest()
-        self._remember(handle,parts)
+        handle = _layout_handle(digest, groups, parts, inline)
+        previous = document.get('previous')
+        if previous and (self.state/'对照翻译.sqlite3').is_file():
+            self._reuse_layout(digest, previous, handle, groups, parts, inline)
+        self._remember(handle, parts, inline)
         return handle
 
-    def _remember(self, handle, parts):
+    def _reuse_layout(self, digest, previous, handle, groups, parts, inline):
+        old_groups, old_parts = previous['groups'], previous['parts']
+        if len(old_groups) != len(groups) or sum(old_groups) != len(old_parts):
+            return
+        old = _layout_handle(digest, old_groups, old_parts)
+        if old == handle:
+            return
+        with closing(self.database()) as db, db:
+            if not db.execute('SELECT 1 FROM results WHERE doc=? LIMIT 1', (old,)).fetchone():
+                return
+            # Claim and copy in one transaction. Clearing the new layout must stay
+            # effective even when a previous layout still has translations.
+            db.execute('CREATE TABLE IF NOT EXISTS layout_migrations(doc TEXT PRIMARY KEY)')
+            if not db.execute('INSERT OR IGNORE INTO layout_migrations VALUES(?)', (handle,)).rowcount:
+                return
+            new = _page_positions(groups, parts)
+            remap = {}
+            for key, src in _page_positions(old_groups, old_parts).items():
+                dest = new.get(key)
+                if src is not None and dest is not None and dest not in inline:
+                    remap[src] = dest
+            rows = db.execute('SELECT model,part,translation FROM results WHERE doc=?', (old,))
+            db.executemany('INSERT OR IGNORE INTO results(doc,model,part,translation) VALUES(?,?,?,?)',
+                           ((handle, model, remap[src], value) for model, src, value in rows if src in remap))
+
+    def _remember(self, handle, parts, inline=None):
         with self.lock:
             self.documents[handle] = parts
+            if inline:
+                self.inline[handle] = inline
             self.documents.move_to_end(handle)
             while len(self.documents) > 8:
-                self.documents.popitem(last=False)
+                evicted, _ = self.documents.popitem(last=False)
+                self.inline.pop(evicted, None)
 
     def convert(self, content):
         """Local file picker: same page conversion as the archive, no file or catalog writes."""
@@ -155,6 +209,7 @@ class Reader:
                 raise Problem('转换结果已释放，请重新打开这篇论文。已完成的译文会保留。')
             self.documents.move_to_end(handle)
             parts = self.documents[handle]
+            inline = self.inline.get(handle)
         if not isinstance(model, str) or model not in local_translation.dispatch(self.state, {'op':'models'})['models']:
             raise Problem('请选择可用的本机翻译模型。')
         with closing(self.database()) as db:
@@ -180,7 +235,15 @@ class Reader:
                 raise Problem('另一个窗口正在翻译此段，请稍后继续。')
             self.inflight.add(key)
         try:
-            result = local_translation.dispatch(self.state, {'model': model, 'target': 'zh', 'text': parts[idx]})
+            def translate(text):
+                return local_translation.dispatch(self.state, {'model': model, 'target': 'zh', 'text': text})['translation']
+
+            if inline and idx in inline:
+                from layout_pdf import translate_inline
+                value = translate_inline(inline[idx], translate)
+            else:
+                value = translate(parts[idx])
+            result = {'translation': value}
             with closing(self.database()) as db, db:
                 db.execute('INSERT OR REPLACE INTO results VALUES(?,?,?,?)', (*key, result['translation']))
             return result

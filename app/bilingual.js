@@ -42,7 +42,7 @@ function controls(){
  $('back').disabled=page<=1;$('next').disabled=page>=sheets.length;
  $('export').disabled=$('print').disabled=busy||loading||!translated;
  const done=layoutJob?.done??translated,total=layoutJob?.total??parts.length;
- $('count').textContent=(layoutJob?'版面 ':'')+done+' / '+total+' 段';
+ $('count').textContent=(layoutJob||doc?.layout?'已识别段落 ':'')+done+' / '+total+(layoutJob||doc?.layout?'':' 段');
  $('progress').max=total||1;
  if(layoutJob&&!total)$('progress').removeAttribute('value');else $('progress').value=done
 }
@@ -231,7 +231,7 @@ async function layoutPdf(prepared=null){
   const counts=[];
   if(replaced!==null)counts.push('已替换 '+replaced+' 段');
   if(fallback)counts.push(fallback+' 段因空间或符号核对未通过而保留原文');
-  $('state').textContent='原版式 PDF 已生成'+(counts.length?'，'+counts.join('，'):'')+'。'
+  $('state').textContent='原版式 PDF 已生成'+(counts.length?'，'+counts.join('，'):'')+'。未纳入翻译的图表、公式和复杂区域会保留原文。'
  }catch(e){
   layoutPaused=layoutJob.done>0;
   $('state').textContent=layoutPaused?'生成中断，已保存的原版式译文可以继续使用。':'原版式 PDF 未生成。';
